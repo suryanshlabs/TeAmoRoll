@@ -1,0 +1,138 @@
+package dev.teamoroll.android.data.storage
+
+import androidx.datastore.core.DataStore
+import androidx.datastore.preferences.core.Preferences
+import androidx.datastore.preferences.core.booleanPreferencesKey
+import androidx.datastore.preferences.core.edit
+import androidx.datastore.preferences.core.emptyPreferences
+import androidx.datastore.preferences.core.intPreferencesKey
+import androidx.datastore.preferences.core.stringPreferencesKey
+import androidx.datastore.preferences.core.stringSetPreferencesKey
+import dev.teamoroll.android.core.model.ThemeMode
+import dev.teamoroll.android.core.model.UserSettings
+import dev.teamoroll.android.domain.storage.SettingsRepository
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.catch
+import kotlinx.coroutines.flow.map
+import java.io.IOException
+import javax.inject.Inject
+import javax.inject.Singleton
+
+@Singleton
+class SettingsRepositoryImpl @Inject constructor(
+    private val dataStore: DataStore<Preferences>,
+) : SettingsRepository {
+
+    private object Keys {
+        val DATA_SAVER_ENABLED = booleanPreferencesKey("data_saver_enabled")
+        val DATA_SAVER_MAX_HEIGHT = intPreferencesKey("data_saver_max_height")
+        val WIFI_ONLY_DOWNLOADS = booleanPreferencesKey("wifi_only_downloads")
+        val AUTOPLAY_NEXT = booleanPreferencesKey("autoplay_next")
+        val PREFERRED_AUDIO = stringPreferencesKey("preferred_audio_language")
+        val PREFERRED_SUBTITLE = stringPreferencesKey("preferred_subtitle_language")
+        val EXPORT_URI = stringPreferencesKey("export_directory_uri")
+        val EXPORT_LABEL = stringPreferencesKey("export_directory_label")
+        val THEME_MODE = stringPreferencesKey("theme_mode")
+        val CONNECTIONS_PER_DOWNLOAD = intPreferencesKey("connections_per_download")
+        val SIMULTANEOUS_DOWNLOADS = intPreferencesKey("simultaneous_downloads")
+        val ENABLED_METADATA_PROVIDERS = stringSetPreferencesKey("enabled_metadata_providers")
+    }
+
+    override val settings: Flow<UserSettings> = dataStore.data
+        .catch { error ->
+            if (error is IOException) emit(emptyPreferences()) else throw error
+        }
+        .map { prefs ->
+            UserSettings(
+                dataSaverEnabled = prefs[Keys.DATA_SAVER_ENABLED] ?: false,
+                dataSaverMaxHeight = prefs[Keys.DATA_SAVER_MAX_HEIGHT] ?: 720,
+                wifiOnlyDownloads = prefs[Keys.WIFI_ONLY_DOWNLOADS] ?: true,
+                autoplayNext = prefs[Keys.AUTOPLAY_NEXT] ?: true,
+                preferredAudioLanguage = prefs[Keys.PREFERRED_AUDIO],
+                preferredSubtitleLanguage = prefs[Keys.PREFERRED_SUBTITLE],
+                exportDirectoryUri = prefs[Keys.EXPORT_URI],
+                exportDirectoryLabel = prefs[Keys.EXPORT_LABEL],
+                themeMode = runCatching {
+                    ThemeMode.valueOf(prefs[Keys.THEME_MODE] ?: ThemeMode.DARK.name)
+                }.getOrDefault(ThemeMode.DARK),
+                connectionsPerDownload = prefs[Keys.CONNECTIONS_PER_DOWNLOAD]
+                    ?: UserSettings.DEFAULT_CONNECTIONS_PER_DOWNLOAD,
+                simultaneousDownloads = prefs[Keys.SIMULTANEOUS_DOWNLOADS]
+                    ?: UserSettings.DEFAULT_SIMULTANEOUS_DOWNLOADS,
+                enabledMetadataProviders = prefs[Keys.ENABLED_METADATA_PROVIDERS]
+                    ?: UserSettings.DEFAULT_METADATA_PROVIDERS,
+            )
+        }
+
+    override suspend fun setDataSaverEnabled(enabled: Boolean) {
+        dataStore.edit { it[Keys.DATA_SAVER_ENABLED] = enabled }
+    }
+
+    override suspend fun setDataSaverMaxHeight(height: Int) {
+        dataStore.edit { it[Keys.DATA_SAVER_MAX_HEIGHT] = height.coerceIn(144, 2160) }
+    }
+
+    override suspend fun setWifiOnlyDownloads(enabled: Boolean) {
+        dataStore.edit { it[Keys.WIFI_ONLY_DOWNLOADS] = enabled }
+    }
+
+    override suspend fun setAutoplayNext(enabled: Boolean) {
+        dataStore.edit { it[Keys.AUTOPLAY_NEXT] = enabled }
+    }
+
+    override suspend fun setPreferredAudioLanguage(language: String?) {
+        dataStore.edit { prefs ->
+            if (language.isNullOrBlank()) prefs.remove(Keys.PREFERRED_AUDIO) else prefs[Keys.PREFERRED_AUDIO] = language
+        }
+    }
+
+    override suspend fun setPreferredSubtitleLanguage(language: String?) {
+        dataStore.edit { prefs ->
+            if (language.isNullOrBlank()) prefs.remove(Keys.PREFERRED_SUBTITLE) else prefs[Keys.PREFERRED_SUBTITLE] = language
+        }
+    }
+
+    override suspend fun setExportDirectory(uri: String?, label: String?) {
+        dataStore.edit { prefs ->
+            if (uri.isNullOrBlank()) {
+                prefs.remove(Keys.EXPORT_URI)
+                prefs.remove(Keys.EXPORT_LABEL)
+            } else {
+                prefs[Keys.EXPORT_URI] = uri
+                if (label.isNullOrBlank()) prefs.remove(Keys.EXPORT_LABEL) else prefs[Keys.EXPORT_LABEL] = label
+            }
+        }
+    }
+
+    override suspend fun setThemeMode(mode: ThemeMode) {
+        dataStore.edit { it[Keys.THEME_MODE] = mode.name }
+    }
+
+    override suspend fun setConnectionsPerDownload(count: Int) {
+        val safe = if (count in UserSettings.CONNECTION_OPTIONS) {
+            count
+        } else {
+            UserSettings.DEFAULT_CONNECTIONS_PER_DOWNLOAD
+        }
+        dataStore.edit { it[Keys.CONNECTIONS_PER_DOWNLOAD] = safe }
+    }
+
+    override suspend fun setSimultaneousDownloads(count: Int) {
+        val safe = if (count in UserSettings.SIMULTANEOUS_OPTIONS) {
+            count
+        } else {
+            UserSettings.DEFAULT_SIMULTANEOUS_DOWNLOADS
+        }
+        dataStore.edit { it[Keys.SIMULTANEOUS_DOWNLOADS] = safe }
+    }
+
+    override suspend fun setMetadataProviderEnabled(providerId: String, enabled: Boolean) {
+        val id = providerId.trim().lowercase()
+        if (id.isEmpty()) return
+        dataStore.edit { prefs ->
+            val current = prefs[Keys.ENABLED_METADATA_PROVIDERS] ?: UserSettings.DEFAULT_METADATA_PROVIDERS
+            val next = if (enabled) current + id else current - id
+            prefs[Keys.ENABLED_METADATA_PROVIDERS] = next
+        }
+    }
+}

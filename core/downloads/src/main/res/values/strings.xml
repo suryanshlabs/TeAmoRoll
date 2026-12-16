@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="download_channel_name">TeAmoRoll downloads</string>
+    <string name="download_channel_description">Offline download progress</string>
+    <string name="download_notification_title">TeAmoRoll downloads</string>
+    <plurals name="download_notification_text">
+        <item quantity="one">%d download in progress</item>
+        <item quantity="other">%d downloads in progress</item>
+    </plurals>
+</resources>
