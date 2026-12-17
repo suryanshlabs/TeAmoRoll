@@ -30,6 +30,38 @@ class DownloadRulesTest {
     }
 
     @Test
+    fun onlyHttpsAndContentUrisAreAllowedDownloadSources() {
+        assertTrue(DownloadRules.isAllowedDownloadSource("https://example.com/video.mp4"))
+        assertTrue(DownloadRules.isAllowedDownloadSource("content://media/external/video/1"))
+        assertFalse(DownloadRules.isAllowedDownloadSource("http://example.com/video.mp4"))
+        assertFalse(DownloadRules.isAllowedDownloadSource("file:///sdcard/video.mp4"))
+        assertFalse(DownloadRules.isAllowedDownloadSource(" "))
+        assertFalse(DownloadRules.isAllowedDownloadSource(null))
+    }
+
+    @Test
+    fun duplicateTaskIsOnlySameTypeAndActiveOrCompleted() {
+        assertTrue(DownloadRules.isDuplicateTask("EXPORTED_FILE", "DOWNLOADING", "EXPORTED_FILE"))
+        assertTrue(DownloadRules.isDuplicateTask("EXPORTED_FILE", "COMPLETED", "EXPORTED_FILE"))
+        assertTrue(DownloadRules.isDuplicateTask("MANAGED_OFFLINE", "PAUSED", "MANAGED_OFFLINE"))
+        assertFalse(DownloadRules.isDuplicateTask("EXPORTED_FILE", "FAILED", "EXPORTED_FILE"))
+        assertFalse(DownloadRules.isDuplicateTask("EXPORTED_FILE", "CANCELED", "EXPORTED_FILE"))
+        assertFalse(DownloadRules.isDuplicateTask("EXPORTED_FILE", "COMPLETED", "MANAGED_OFFLINE"))
+        assertFalse(DownloadRules.isDuplicateTask(null, null, "EXPORTED_FILE"))
+    }
+
+    @Test
+    fun interruptedDownloadsCanResumeOrRetry() {
+        // A paused download can continue, and a failed one can be re-queued.
+        assertTrue(DownloadRules.isAllowedTransition("PAUSED", "DOWNLOADING"))
+        assertTrue(DownloadRules.isAllowedTransition("PAUSED", "QUEUED"))
+        assertTrue(DownloadRules.isAllowedTransition("FAILED", "QUEUED"))
+        assertTrue(DownloadRules.isAllowedTransition("FAILED", "DOWNLOADING"))
+        assertTrue(DownloadRules.isAllowedTransition("QUEUED", "PAUSED"))
+        assertFalse(DownloadRules.isAllowedTransition("CANCELED", "PAUSED"))
+    }
+
+    @Test
     fun downloadStateMachineAllowsOnlySensibleTransitions() {
         assertTrue(DownloadRules.isAllowedTransition("QUEUED", "DOWNLOADING"))
         assertTrue(DownloadRules.isAllowedTransition("DOWNLOADING", "COMPLETED"))

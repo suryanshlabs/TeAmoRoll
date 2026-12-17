@@ -28,6 +28,9 @@ Both values persist in DataStore. The Downloads screen shows requested, effectiv
 
 - Statuses: `QUEUED`, `DOWNLOADING`, `PAUSED`, `COMPLETED`, `FAILED`, `CANCELED`.
 - Allowed transitions are defined and tested in `DownloadRules`.
+- Duplicate requests: a second request for the same anime/episode and storage type reuses an existing `QUEUED`, `DOWNLOADING`, `PAUSED` or `COMPLETED` task (`DownloadRules.isDuplicateTask`). `FAILED` and `CANCELED` tasks are not treated as duplicates, so retry works.
+- Source URLs: only `https://` and user-picked `content://` URIs are accepted (`DownloadRules.isAllowedDownloadSource`). Cleartext `http://` is rejected early with a clear message.
+- Insufficient storage: checked before start and again before writing each export chunk (`DownloadRules.hasEnoughSpace` with a 32 MB safety margin; error message shows the bytes needed). This is verified by unit tests for the rule and by the downloader test; the real device free-space path is not runtime-tested.
 - Wi-Fi-only (default ON): starting or resuming a download on metered network is refused with a clear message.
 - Pause stops an active export job and keeps the partial `.part`/`.meta.json` in app-private cache. Resume reuses the partial data when the server identity is unchanged. Type B uses `DownloadManager.pauseDownloads()/resumeDownloads()` with stop reasons.
 - Cancel removes the job, deletes the partial file and meta sidecar, and removes the row. Retry resets a failed/paused/canceled row to `QUEUED`.
@@ -36,3 +39,14 @@ Both values persist in DataStore. The Downloads screen shows requested, effectiv
 
 - Sanitised segments: `/ \\ : * ? " < > |` replaced, control chars removed, leading/trailing dots and spaces trimmed, `..` eliminated, blank names become `Untitled`, max 80 chars.
 - Existing files are never overwritten: `SafDocumentStore.createUniqueFile` appends ` (2)`, ` (3)`, … before the extension.
+
+## Audit summary (version 1.2.0)
+
+- Workflow preserved: manual confirmation sheet, Type A SAF export under `Movies/TeAmoRoll/...` (SAF tree `TeAmoRoll/<Anime>/Season NN/Episode NN.ext`), Type B Media3 managed offline.
+- Quality selection: the Download sheet passes the selected source's quality label into the download row. Runtime UI flow is unverified on a device.
+- Connection options 2/4/8/16/32: verified in JVM tests against a local HTTP server (file integrity and byte coverage for every option).
+- HTTP Range: 206 detection, fallback for 200/416, invalid `Content-Range` rejection, no-range server fallback: verified in JVM tests.
+- Interrupted downloads: pause keeps the partial file and sidecar; resume revalidates ETag/Last-Modified; changed ETag restarts; cancellation is distinguished: verified in JVM tests.
+- Duplicate tasks and allowed source schemes: pure rules in `DownloadRules`, covered by `DownloadRulesTest`.
+- Insufficient storage: rule and pre-download check covered by tests; actual device StatFs behaviour is unverified.
+- The download directory name `TeAmoRoll` is unchanged.

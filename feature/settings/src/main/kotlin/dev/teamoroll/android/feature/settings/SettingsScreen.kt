@@ -14,11 +14,13 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.KeyboardArrowDown
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
@@ -40,14 +42,20 @@ import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.teamoroll.android.core.common.Formatters
+import dev.teamoroll.android.core.designsystem.component.BrandLogo
 import dev.teamoroll.android.core.designsystem.component.MetaPill
 import dev.teamoroll.android.core.designsystem.theme.TeAmoSpacing
+import dev.teamoroll.android.core.model.SeekInterval
 import dev.teamoroll.android.core.model.ThemeMode
 import dev.teamoroll.android.core.model.UserSettings
+import dev.teamoroll.android.domain.storage.CacheCategory
+import dev.teamoroll.android.domain.storage.CacheRules
 
 @Composable
 fun SettingsRoute(
+    onManageSources: () -> Unit,
     onManageLibraries: () -> Unit,
+    onOpenLogs: () -> Unit,
     viewModel: SettingsViewModel = hiltViewModel(),
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
@@ -58,7 +66,8 @@ fun SettingsRoute(
         state = state,
         onChooseFolder = { folderPicker.launch(null) },
         onClearDirectory = viewModel::clearDirectory,
-        onClearTemporaryFiles = viewModel::clearTemporaryFiles,
+        onClearCache = viewModel::clearCache,
+        onRefreshCache = viewModel::refreshCache,
         onDismissMessage = viewModel::dismissMessage,
         onThemeMode = viewModel::setThemeMode,
         onDataSaverEnabled = viewModel::setDataSaverEnabled,
@@ -69,7 +78,11 @@ fun SettingsRoute(
         onPreferredSubtitleLanguage = viewModel::setPreferredSubtitleLanguage,
         onConnectionsPerDownload = viewModel::setConnectionsPerDownload,
         onSimultaneousDownloads = viewModel::setSimultaneousDownloads,
+        onSeekInterval = viewModel::setSeekInterval,
+        onDoubleTapSeekEnabled = viewModel::setDoubleTapSeekEnabled,
+        onManageSources = onManageSources,
         onManageLibraries = onManageLibraries,
+        onOpenLogs = onOpenLogs,
     )
 }
 
@@ -106,7 +119,8 @@ fun SettingsScreen(
     state: SettingsUiState,
     onChooseFolder: () -> Unit,
     onClearDirectory: () -> Unit,
-    onClearTemporaryFiles: () -> Unit,
+    onClearCache: (CacheCategory) -> Unit,
+    onRefreshCache: () -> Unit,
     onDismissMessage: () -> Unit,
     onThemeMode: (ThemeMode) -> Unit,
     onDataSaverEnabled: (Boolean) -> Unit,
@@ -117,9 +131,14 @@ fun SettingsScreen(
     onPreferredSubtitleLanguage: (String?) -> Unit,
     onConnectionsPerDownload: (Int) -> Unit,
     onSimultaneousDownloads: (Int) -> Unit,
+    onSeekInterval: (SeekInterval) -> Unit,
+    onDoubleTapSeekEnabled: (Boolean) -> Unit,
+    onManageSources: () -> Unit,
     onManageLibraries: () -> Unit,
+    onOpenLogs: () -> Unit,
 ) {
     val settings = state.settings
+    var confirmCacheClear by remember { mutableStateOf<CacheCategory?>(null) }
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
         contentPadding = PaddingValues(bottom = TeAmoSpacing.xxl),
@@ -187,6 +206,19 @@ fun SettingsScreen(
                     subtitle = "Play the next episode when the current one ends.",
                     checked = settings.autoplayNext,
                     onCheckedChange = onAutoplayNext,
+                )
+                SettingsLabelRow(
+                    title = "Seek interval",
+                    subtitle = "Skip buttons and double-tap seeks move by this many seconds.",
+                    valueText = settings.seekInterval.label,
+                    options = SeekInterval.entries.map { it.label to it },
+                    onSelect = onSeekInterval,
+                )
+                SwitchRow(
+                    title = "Double-tap seeking",
+                    subtitle = "Left video area seeks backward, right video area seeks forward.",
+                    checked = settings.doubleTapSeekEnabled,
+                    onCheckedChange = onDoubleTapSeekEnabled,
                 )
                 SettingsLabelRow(
                     title = "Preferred audio language",
@@ -275,11 +307,37 @@ fun SettingsScreen(
                     title = "Free space",
                     subtitle = "About ${Formatters.bytes(state.freeSpaceBytes)} available for app storage.",
                 )
-                Column(modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 8.dp)) {
-                    OutlinedButton(onClick = onClearTemporaryFiles) { Text("Clear temporary files") }
-                    Spacer(Modifier.height(6.dp))
+                InfoRow(
+                    title = "Cache usage",
+                    subtitle = "Total cache: ${Formatters.bytes(CacheRules.totalBytes(state.cacheUsage))}. " +
+                        "Downloaded anime files are never deleted by cache cleanup.",
+                )
+                state.cacheUsage.forEach { usage ->
+                    Column(
+                        modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 6.dp),
+                    ) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(usage.category.label, style = MaterialTheme.typography.titleSmall)
+                                Text(
+                                    text = "${Formatters.bytes(usage.bytes)} · ${usage.category.description}",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
+                            OutlinedButton(
+                                onClick = { confirmCacheClear = usage.category },
+                                enabled = state.cacheBusy == null,
+                            ) {
+                                Text(if (state.cacheBusy == usage.category) "Clearing…" else "Clear")
+                            }
+                        }
+                    }
+                }
+                Column(modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 6.dp)) {
+                    TextButton(onClick = onRefreshCache) { Text("Refresh usage") }
                     Text(
-                        text = "Clears app cache and image cache. Downloaded episodes and library data are not touched.",
+                        text = "Clearing is confirmed first. Library entries, watch progress, history and downloaded files are kept.",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
@@ -288,60 +346,92 @@ fun SettingsScreen(
         }
 
         item(key = "metadata") {
-            SettingsSection(title = "Metadata sources") {
-                state.providers.forEach { provider ->
-                    Column(
-                        modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 8.dp),
-                    ) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Text(
-                                text = provider.displayName,
-                                style = MaterialTheme.typography.titleSmall,
-                                modifier = Modifier.weight(1f),
-                            )
-                            MetaPill(if (!provider.available) "Not available" else if (provider.enabled) "Active" else "Disabled")
-                        }
-                        Spacer(Modifier.height(4.dp))
-                        Text(
-                            text = provider.attribution,
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                        provider.note?.let { note ->
-                            Spacer(Modifier.height(4.dp))
-                            Text(
-                                text = note,
-                                style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
-                        }
-                    }
-                }
+            SettingsSection(title = "Sources") {
+                val activeCatalog = state.catalogSources.count { it.id in state.enabledProviderIds }
+                val failed = state.catalogSources.count { state.providerHealth[it.id] != null && it.id in state.enabledProviderIds }
+                InfoRow(
+                    title = "Anime catalogue sources",
+                    subtitle = "$activeCatalog of ${state.catalogSources.size} enabled" +
+                        (if (failed > 0) " · $failed with a recent error" else "") +
+                        ". Playback providers and additional information sources are listed separately.",
+                )
                 Column(modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 8.dp)) {
-                    OutlinedButton(onClick = onManageLibraries) { Text("Manage libraries") }
+                    OutlinedButton(onClick = onManageSources) { Text("Manage sources") }
                     Spacer(Modifier.height(6.dp))
                     Text(
-                        text = "Turn Tenrai, Kitsu or other metadata libraries on or off. All Libraries search uses the enabled ones.",
+                        text = "Enable or disable individual catalogue sources, check availability and recent errors, and review playback sources.",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
                 InfoRow(
-                    title = "Playback sources",
-                    subtitle = "No licensed in-app streaming provider is bundled. Official external links open in the browser. " +
-                        "Local video files are played from their original location.",
+                    title = "Playback is separate",
+                    subtitle = "Metadata sources do not provide video. No licensed anime streaming provider is bundled. " +
+                        "Legal public test streams are listed separately as experimental playback sources. " +
+                        "Official external links open in the browser; local files and downloads play in the app.",
                 )
+            }
+        }
+
+        item(key = "diagnostics") {
+            SettingsSection(title = "Diagnostics & logs") {
+                InfoRow(
+                    title = "Error & Logs",
+                    subtitle = "Review recent errors from network, sources, playback, downloads and storage. " +
+                        "Copy a sanitized diagnostic report for troubleshooting. Secrets and private paths are removed.",
+                )
+                Column(modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 8.dp)) {
+                    OutlinedButton(onClick = onOpenLogs) { Text("Open error & logs") }
+                    Spacer(Modifier.height(6.dp))
+                    Text(
+                        text = "Logs stay on this device in app-private storage and are kept across restarts.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
             }
         }
 
         item(key = "about") {
             SettingsSection(title = "About") {
-                InfoRow(
-                    title = "TeAmoRoll 1.1.0",
-                    subtitle = "Anime discovery. One personal library. Personal project. No accounts, no ads, no analytics.",
-                )
+                Row(
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    BrandLogo(size = 48.dp)
+                    Spacer(Modifier.width(12.dp))
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text("TeAmoRoll 1.3.0", style = MaterialTheme.typography.titleSmall)
+                        Text(
+                            text = "Anime discovery. One personal library. Personal project. No accounts, no ads, no analytics.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                }
             }
         }
+    }
+
+    confirmCacheClear?.let { category ->
+        AlertDialog(
+            onDismissRequest = { confirmCacheClear = null },
+            title = { Text(CacheRules.confirmTitle(category)) },
+            text = { Text(CacheRules.confirmMessage(category)) },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        confirmCacheClear = null
+                        onClearCache(category)
+                    },
+                ) {
+                    Text("Clear")
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { confirmCacheClear = null }) { Text("Cancel") }
+            },
+        )
     }
 }
 

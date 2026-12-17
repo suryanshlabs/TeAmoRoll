@@ -3,10 +3,13 @@ package dev.teamoroll.android.data.catalog
 import com.google.gson.Gson
 import com.google.gson.JsonElement
 import com.google.gson.JsonParseException
+import dev.teamoroll.android.core.diagnostics.DiagnosticCategory
+import dev.teamoroll.android.core.diagnostics.Diagnostics
 import dev.teamoroll.android.domain.catalog.MetadataException
 import kotlinx.coroutines.delay
 import retrofit2.HttpException
 import java.io.IOException
+import java.net.SocketTimeoutException
 
 /**
  * Runs one provider request with bounded retries. 429 and 503 honour
@@ -36,6 +39,13 @@ internal suspend fun <T> providerRequest(
                 delay(retryAfter * 1000L)
                 continue
             }
+            Diagnostics.error(
+                category = DiagnosticCategory.NETWORK,
+                component = "ProviderHttp",
+                code = "HTTP_$code",
+                message = "$providerName request failed with HTTP $code.",
+                throwable = e,
+            )
             throw MetadataException(
                 when (code) {
                     404 -> "$providerName could not find that anime."
@@ -47,13 +57,31 @@ internal suspend fun <T> providerRequest(
                 cause = e,
             )
         } catch (e: JsonParseException) {
+            Diagnostics.error(
+                category = DiagnosticCategory.SOURCES,
+                component = "ProviderHttp",
+                code = "MALFORMED_RESPONSE",
+                message = "$providerName returned an unreadable response.",
+                throwable = e,
+            )
             throw MetadataException("$providerName returned an unreadable response.", cause = e)
         } catch (e: IOException) {
             lastError = e
-            if (attempt < 1) delay(800L) else throw MetadataException(
-                "Could not reach $providerName. Check your connection and try again.",
-                cause = e,
-            )
+            if (attempt < 1) {
+                delay(800L)
+            } else {
+                Diagnostics.error(
+                    category = DiagnosticCategory.NETWORK,
+                    component = "ProviderHttp",
+                    code = if (e is SocketTimeoutException) "NETWORK_TIMEOUT" else "NETWORK_ERROR",
+                    message = "Could not reach $providerName.",
+                    throwable = e,
+                )
+                throw MetadataException(
+                    "Could not reach $providerName. Check your connection and try again.",
+                    cause = e,
+                )
+            }
         } catch (e: MetadataException) {
             throw e
         }

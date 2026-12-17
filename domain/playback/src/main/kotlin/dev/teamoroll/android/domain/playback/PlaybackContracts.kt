@@ -9,6 +9,11 @@ import dev.teamoroll.android.core.model.PlaybackSelection
 import dev.teamoroll.android.core.model.PlaybackSource
 import dev.teamoroll.android.core.model.PlaybackSourceKind
 import dev.teamoroll.android.core.model.WatchProgress
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
 import java.net.URI
 
 interface PlaybackSourceRepository {
@@ -44,6 +49,8 @@ interface PlaybackProvider {
     val regionRestrictions: String get() = "Not documented"
     val offlineDownloadAllowed: Boolean get() = false
     val audioSubtitleSupport: String get() = "Not documented"
+    /** Experimental providers are disabled by default and listed separately. */
+    val isExperimental: Boolean get() = false
     suspend fun sourcesFor(anime: Anime, episodeNumber: Int): List<PlaybackSource>
 }
 
@@ -51,9 +58,27 @@ interface PlaybackProvider {
  * Registry for authorised playback providers only. It is deliberately separate
  * from AnimeMetadataProviderRegistry. An empty registry means no online
  * streaming integration exists; it is never reported as a working stream.
+ *
+ * Provider errors are kept in memory so Manage Sources can show a failure and
+ * clear it after a later successful call.
  */
 class AuthorizedPlaybackProviderRegistry(private val providers: Set<PlaybackProvider>) {
+    private val _health = MutableStateFlow<Map<String, String>>(emptyMap())
+    val health: StateFlow<Map<String, String>> = _health.asStateFlow()
+
     fun providers(): List<PlaybackProvider> = providers.sortedBy { it.id }
+
+    fun reportSuccess(providerId: String) {
+        _health.update { current -> current - providerId }
+    }
+
+    fun reportFailure(providerId: String, message: String) {
+        _health.update { current -> current + (providerId to message) }
+    }
+
+    fun clearError(providerId: String) {
+        _health.update { current -> current - providerId }
+    }
 }
 
 /** Validates external playback links. Only HTTPS links with a real host are accepted. */
@@ -87,12 +112,28 @@ class PlaybackSessionManager(
     private val sourceRepository: PlaybackSourceRepository,
     private val providerRegistry: AuthorizedPlaybackProviderRegistry,
 ) {
-    suspend fun plan(anime: Anime, episodeNumber: Int): PlaybackPlan {
+    suspend fun plan(
+        anime: Anime,
+        episodeNumber: Int,
+        enabledExperimentalProviderIds: Set<String> = emptySet(),
+    ): PlaybackPlan {
+        val providerErrors = linkedMapOf<String, String>()
         val inApp = buildList {
             providerRegistry.providers().forEach { provider ->
-                runCatching { provider.sourcesFor(anime, episodeNumber) }
-                    .getOrDefault(emptyList())
-                    .forEach { add(it) }
+                if (provider.isExperimental && provider.id !in enabledExperimentalProviderIds) {
+                    return@forEach
+                }
+                try {
+                    val sources = provider.sourcesFor(anime, episodeNumber)
+                    providerRegistry.reportSuccess(provider.id)
+                    addAll(sources)
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    val message = e.message?.takeIf { it.isNotBlank() } ?: e.javaClass.simpleName
+                    providerErrors[provider.id] = message
+                    providerRegistry.reportFailure(provider.id, message)
+                }
             }
         }.filter {
             it.kind == PlaybackSourceKind.AUTHORIZED_IN_APP && !it.url.isNullOrBlank() && !it.drmProtected
@@ -120,6 +161,7 @@ class PlaybackSessionManager(
             externalLinks = external,
             primary = primary,
             message = message,
+            providerErrors = providerErrors,
         )
     }
 

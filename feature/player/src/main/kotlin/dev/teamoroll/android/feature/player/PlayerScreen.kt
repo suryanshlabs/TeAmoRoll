@@ -10,8 +10,10 @@ import android.net.Uri
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.waitForUpOrCancellation
 import androidx.compose.foundation.horizontalScroll
-import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -69,7 +71,9 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
@@ -98,6 +102,7 @@ import dev.teamoroll.android.core.model.DownloadStorageType
 import dev.teamoroll.android.core.model.FileNames
 import dev.teamoroll.android.core.model.PlaybackSource
 import dev.teamoroll.android.core.model.PlaybackSourceKind
+import dev.teamoroll.android.core.model.SeekInterval
 import kotlinx.coroutines.delay
 
 @Composable
@@ -198,6 +203,7 @@ fun PlayerScreen(
     var sliderPosition by remember { mutableStateOf<Float?>(null) }
     var openMenu by remember { mutableStateOf<PlayerMenu?>(null) }
     var pendingDownload by remember { mutableStateOf<PlaybackSource?>(null) }
+    var seekFeedback by remember { mutableStateOf<String?>(null) }
 
     fun applyFullscreen(enabled: Boolean) {
         fullscreen = enabled
@@ -231,6 +237,13 @@ fun PlayerScreen(
         }
     }
 
+    LaunchedEffect(seekFeedback) {
+        if (seekFeedback != null) {
+            delay(700)
+            seekFeedback = null
+        }
+    }
+
     Box(modifier = Modifier.fillMaxSize().background(Color.Black)) {
         when {
             state.loading -> {
@@ -256,12 +269,55 @@ fun PlayerScreen(
                 Box(
                     modifier = Modifier
                         .fillMaxSize()
-                        .clickable(
-                            interactionSource = remember { MutableInteractionSource() },
-                            indication = null,
-                        ) { controlsVisible = !controlsVisible },
+                        .pointerInput(state.doubleTapSeekEnabled, state.seekIntervalMs) {
+                            val boxWidth = size.width
+                            fun seekAt(position: Offset) {
+                                val isLeft = position.x < boxWidth / 2f
+                                val step = state.seekIntervalMs
+                                val direction = if (isLeft) "-" else "+"
+                                onSeekBy(if (isLeft) -step else step)
+                                seekFeedback = "$direction${SeekInterval.labelForMillis(step)}"
+                            }
+                            val doubleTapTimeout = viewConfiguration.doubleTapTimeoutMillis
+                            awaitEachGesture {
+                                awaitFirstDown(requireUnconsumed = false)
+                                val up = waitForUpOrCancellation() ?: return@awaitEachGesture
+                                // Single tap toggles controls immediately: no double-tap delay.
+                                val controlsBeforeTap = controlsVisible
+                                controlsVisible = !controlsVisible
+                                if (!state.doubleTapSeekEnabled) return@awaitEachGesture
+                                // Wait for a possible second tap. A late tap is a new single tap.
+                                val secondDown = awaitFirstDown(requireUnconsumed = false)
+                                val elapsed = secondDown.uptimeMillis - up.uptimeMillis
+                                if (elapsed in 0..doubleTapTimeout) {
+                                    val secondUp = waitForUpOrCancellation()
+                                    if (secondUp != null) {
+                                        // Double tap only seeks; restore the control state from before the first tap.
+                                        controlsVisible = controlsBeforeTap
+                                        seekAt(secondUp.position)
+                                    }
+                                } else {
+                                    // Late second tap: undo the first toggle and treat it as one new single tap.
+                                    controlsVisible = controlsBeforeTap
+                                    val lateUp = waitForUpOrCancellation()
+                                    if (lateUp != null) controlsVisible = !controlsBeforeTap
+                                }
+                            }
+                        },
                 ) {
                     PlayerSurface(engine = engine)
+                }
+
+                seekFeedback?.let { text ->
+                    Text(
+                        text = text,
+                        style = MaterialTheme.typography.labelLarge,
+                        color = Color.White,
+                        modifier = Modifier
+                            .align(Alignment.Center)
+                            .background(Color.Black.copy(alpha = 0.6f))
+                            .padding(8.dp),
+                    )
                 }
 
                 if (state.isBuffering) {
@@ -727,11 +783,12 @@ private fun PlayerBottomControls(
                     tint = if (state.hasPrevious) Color.White else Color.White.copy(alpha = 0.3f),
                 )
             }
-            IconButton(onClick = { onSeekBy(-10_000L) }) {
-                Icon(Icons.Rounded.Replay10, contentDescription = "Back 10 seconds", tint = Color.White)
+            val stepLabel = SeekInterval.labelForMillis(state.seekIntervalMs)
+            IconButton(onClick = { onSeekBy(-state.seekIntervalMs) }) {
+                Icon(Icons.Rounded.Replay10, contentDescription = "Back $stepLabel", tint = Color.White)
             }
-            IconButton(onClick = { onSeekBy(10_000L) }) {
-                Icon(Icons.Rounded.Forward10, contentDescription = "Forward 10 seconds", tint = Color.White)
+            IconButton(onClick = { onSeekBy(state.seekIntervalMs) }) {
+                Icon(Icons.Rounded.Forward10, contentDescription = "Forward $stepLabel", tint = Color.White)
             }
             IconButton(onClick = onNext, enabled = state.hasNext) {
                 Icon(
@@ -1027,6 +1084,7 @@ private fun UnavailableContent(
         }
     }
 }
+
 
 private fun speedLabel(speed: Float): String =
     if (speed == speed.toInt().toFloat()) "${speed.toInt()}x" else "${speed}x"

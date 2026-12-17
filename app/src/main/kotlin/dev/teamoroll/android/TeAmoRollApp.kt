@@ -6,9 +6,18 @@ import coil.ImageLoaderFactory
 import coil.disk.DiskCache
 import coil.memory.MemoryCache
 import dagger.hilt.android.HiltAndroidApp
+import dev.teamoroll.android.core.diagnostics.Diagnostics
 
 @HiltAndroidApp
 class TeAmoRollApp : Application(), ImageLoaderFactory {
+
+    override fun onCreate() {
+        super.onCreate()
+        // Diagnostics is installed first so startup failures are recorded. File
+        // work runs on a background thread and never blocks the main thread.
+        Diagnostics.install(this)
+        Diagnostics.installUncaughtExceptionHandler()
+    }
 
     /**
      * Bounded image caches keep memory use low on devices with 3 GB RAM.

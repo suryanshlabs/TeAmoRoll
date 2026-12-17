@@ -21,8 +21,8 @@ android {
     namespace = "dev.teamoroll.android"
     defaultConfig {
         applicationId = "dev.teamoroll.android"
-        versionCode = 2
-        versionName = "1.1.0"
+        versionCode = 4
+        versionName = "1.3.0"
         vectorDrawables { useSupportLibrary = true }
     }
     signingConfigs {
@@ -83,6 +83,7 @@ dependencies {
     debugImplementation(libs.androidx.compose.ui.tooling)
 
     implementation(project(":core:common"))
+    implementation(project(":core:diagnostics"))
     implementation(project(":core:model"))
     implementation(project(":core:designsystem"))
     implementation(project(":core:navigation"))

@@ -9,6 +9,7 @@ dependencies {
     implementation(project(":core:network"))
     implementation(project(":core:database"))
     implementation(project(":core:common"))
+    implementation(project(":core:diagnostics"))
     implementation(project(":domain:catalog"))
     implementation(project(":domain:storage"))
     implementation(libs.gson)

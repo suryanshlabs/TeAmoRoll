@@ -32,7 +32,9 @@ import dev.teamoroll.android.feature.home.HomeRoute
 import dev.teamoroll.android.feature.library.LibraryRoute
 import dev.teamoroll.android.feature.player.PlayerRoute
 import dev.teamoroll.android.feature.search.SearchRoute
+import dev.teamoroll.android.feature.settings.DiagnosticsRoute
 import dev.teamoroll.android.feature.settings.LibrariesRoute
+import dev.teamoroll.android.feature.settings.ManageSourcesRoute
 import dev.teamoroll.android.feature.settings.SettingsRoute
 
 private data class BottomItem(
@@ -120,8 +122,21 @@ fun TeAmoApp() {
             }
             composable(TeAmoDestinations.SETTINGS) {
                 SettingsRoute(
+                    onManageSources = { navController.navigate(TeAmoDestinations.MANAGED_SOURCES) },
                     onManageLibraries = { navController.navigate(TeAmoDestinations.MANAGED_LIBRARIES) },
+                    onOpenLogs = { navController.navigate(TeAmoDestinations.DIAGNOSTICS) },
                 )
+            }
+            composable(TeAmoDestinations.MANAGED_SOURCES) {
+                ManageSourcesRoute(
+                    onBack = { navController.popBackStack() },
+                    onTestPlayback = { title, url ->
+                        navController.navigate(TeAmoDestinations.localPlayer(url, title))
+                    },
+                )
+            }
+            composable(TeAmoDestinations.DIAGNOSTICS) {
+                DiagnosticsRoute(onBack = { navController.popBackStack() })
             }
             composable(TeAmoDestinations.MANAGED_LIBRARIES) {
                 LibrariesRoute(onBack = { navController.popBackStack() })

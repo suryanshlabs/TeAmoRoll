@@ -19,6 +19,8 @@ import dev.teamoroll.android.core.database.DownloadDao
 import dev.teamoroll.android.core.database.DownloadEntity
 import dev.teamoroll.android.core.downloads.OfflineDownloadManager
 import dev.teamoroll.android.core.downloads.TeAmoDownloadService
+import dev.teamoroll.android.core.diagnostics.DiagnosticCategory
+import dev.teamoroll.android.core.diagnostics.Diagnostics
 import dev.teamoroll.android.core.model.DownloadRecord
 import dev.teamoroll.android.core.model.DownloadRequestDraft
 import dev.teamoroll.android.core.model.DownloadStatus
@@ -105,7 +107,8 @@ class DownloadRepositoryImpl @Inject constructor(
             .map { it.toDomain(telemetry[it.id] ?: DownloadTelemetry()) }
     }
 
-    override suspend fun enqueue(draft: DownloadRequestDraft): Result<String> = runCatching {
+    override suspend fun enqueue(draft: DownloadRequestDraft): Result<String> {
+        val result = runCatching {
         val settings = settingsRepository.settings.first()
         val sourceUrl = draft.sourceUrl.trim()
         validateDraft(draft, sourceUrl)
@@ -113,7 +116,7 @@ class DownloadRepositoryImpl @Inject constructor(
         // Duplicate prevention: an active or completed download for this episode
         // and storage type is reused instead of creating a second copy.
         val existing = downloadDao.findActiveOrCompleted(draft.animeId, draft.episodeNumber)
-            .firstOrNull { it.storageType == draft.storageType.name }
+            .firstOrNull { DownloadRules.isDuplicateTask(it.storageType, it.status, draft.storageType.name) }
         if (existing != null) return@runCatching existing.id
 
         if (DownloadRules.isHttpUrl(sourceUrl)) {
@@ -192,6 +195,17 @@ class DownloadRepositoryImpl @Inject constructor(
             DownloadStorageType.MANAGED_OFFLINE -> enqueueManaged(entity, draft.mimeType)
         }
         id
+        }
+        result.onFailure { error ->
+            Diagnostics.error(
+                category = DiagnosticCategory.DOWNLOADS,
+                component = "DownloadRepositoryImpl",
+                code = "DOWNLOAD_ENQUEUE_FAILED",
+                message = "Could not start a download for ${draft.animeTitle} episode ${draft.episodeNumber}.",
+                throwable = error,
+            )
+        }
+        return result
     }
 
     override suspend fun enqueueLocalCopy(
@@ -533,6 +547,13 @@ class DownloadRepositoryImpl @Inject constructor(
             }
             throw e
         } catch (e: Exception) {
+            Diagnostics.error(
+                category = DiagnosticCategory.DOWNLOADS,
+                component = "DownloadRepositoryImpl",
+                code = "DOWNLOAD_FAILED",
+                message = "Download failed for ${entity.animeTitle} episode ${entity.episodeNumber}.",
+                throwable = e,
+            )
             if (createdDocumentUri != null) saf.delete(Uri.parse(createdDocumentUri))
             val record = downloadDao.getById(entity.id)
             if (record != null &&
@@ -706,6 +727,12 @@ class DownloadRepositoryImpl @Inject constructor(
             else -> record.bytesDownloaded
         }
         val error = if (status == DownloadStatus.FAILED) {
+            Diagnostics.error(
+                category = DiagnosticCategory.DOWNLOADS,
+                component = "DownloadRepositoryImpl",
+                code = "MANAGED_DOWNLOAD_FAILED",
+                message = "Managed offline download failed for ${record.animeTitle} episode ${record.episodeNumber}.",
+            )
             "Download failed. Check your connection and try again."
         } else {
             null
@@ -737,12 +764,12 @@ class DownloadRepositoryImpl @Inject constructor(
         require(draft.animeTitle.isNotBlank()) { "Anime title is missing." }
         require(draft.episodeNumber >= 1) { "Episode number is invalid." }
         require(sourceUrl.isNotBlank()) { "Download source address is missing." }
-        require(DownloadRules.isHttpUrl(sourceUrl) || DownloadRules.isContentUri(sourceUrl)) {
-            "Only secure web links and local content files are allowed for downloads."
-        }
         if (sourceUrl.startsWith("http://", ignoreCase = true)) {
             // Cleartext is not allowed by the network security policy; reject early.
             error("Only HTTPS sources are allowed for downloads.")
+        }
+        require(DownloadRules.isAllowedDownloadSource(sourceUrl)) {
+            "Only secure web links and local content files are allowed for downloads."
         }
     }
 

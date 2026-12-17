@@ -1,6 +1,6 @@
 # Database
 
-Room database: `dev.teamoroll.android.core.database.TeAmoDatabase`, version 1, file `teamoroll.db`, schema exported to `core/database/schemas/`. No destructive migration; version 1 is the initial schema. A future schema change needs a proper `Migration`.
+Room database: `dev.teamoroll.android.core.database.TeAmoDatabase`, version 1, file `teamoroll.db`, schema exported to `core/database/schemas/`. No destructive migration; version 1 is the initial schema. A future schema change needs a proper `Migration`. Version 1.2.0 and 1.3.0 add no schema change; `AnimeDao.deleteUnreferencedAnime()` (used by metadata cache cleanup) deletes `anime` rows that are not referenced by `watchlist`, `watch_progress`, `playback_history` or `downloads` (child rows cascade).
 
 ## Tables
 
@@ -37,6 +37,13 @@ File `teamoroll_settings.preferences_pb`:
 | `connections_per_download` | `2` | Allowed values 2, 4, 8, 16, 32 |
 | `simultaneous_downloads` | `1` | Allowed values 1, 2, 3 |
 | `enabled_metadata_providers` | `tenrai`, `kitsu` | Metadata library IDs enabled by the user |
+| `seek_interval` | `TEN` (10 seconds) | `FIVE`, `TEN`, `FIFTEEN`, `THIRTY`, `SIXTY`; unknown values fall back to `TEN` |
+| `double_tap_seek_enabled` | `true` | Double-tap seeking on the player surface |
+| `enabled_experimental_playback_providers` | empty set | Explicitly enabled experimental playback sources (public test streams or experimental adapters). Off by default. |
+
+## Diagnostics files
+
+Diagnostics are not stored in Room. `core:diagnostics` writes structured lines to app-private `files/diagnostics/diagnostics.log` with one rotated backup `diagnostics.log.1`. Limits: 300 entries, 256 KB per file. See [DIAGNOSTICS.md](DIAGNOSTICS.md).
 
 ## Offline Media3 database
 

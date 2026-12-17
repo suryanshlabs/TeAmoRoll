@@ -39,6 +39,8 @@ data class PlaybackPlan(
     val externalLinks: List<ExternalLink> = emptyList(),
     val primary: PlaybackSelection = PlaybackSelection.Unavailable,
     val message: String? = null,
+    /** Provider failures from this plan, keyed by provider id. Never shown as a playable source. */
+    val providerErrors: Map<String, String> = emptyMap(),
 ) {
     val hasPlayableSource: Boolean
         get() = primary is PlaybackSelection.InApp || primary is PlaybackSelection.Local

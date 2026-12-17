@@ -193,4 +193,68 @@ class PlaybackSessionManagerTest {
         assertEquals(600_000L, manager.resumePositionMs(WatchProgress(100L, 1, 600_000L, 1_400_000L, 0L), 1))
         assertEquals(0L, manager.resumePositionMs(WatchProgress(100L, 1, 1_400_000L, 1_400_000L, 0L), 1))
     }
+
+    @Test
+    fun disabledExperimentalProviderReceivesNoRequestAndNoSource() = runTest {
+        var calls = 0
+        val experimental = object : PlaybackProvider {
+            override val id = "experimental"
+            override val name = "Experimental"
+            override val isExperimental = true
+            override suspend fun sourcesFor(anime: Anime, episodeNumber: Int): List<PlaybackSource> {
+                calls++
+                return listOf(streamingSource().copy(providerId = id, providerName = name))
+            }
+        }
+        val manager = PlaybackSessionManager(
+            FakeSourceRepository(emptyList()),
+            AuthorizedPlaybackProviderRegistry(setOf(experimental)),
+        )
+        val plan = manager.plan(anime.copy(externalLinks = emptyList()), 1)
+        assertEquals(0, calls)
+        assertTrue(plan.inAppSources.isEmpty())
+        assertTrue(plan.primary is PlaybackSelection.Unavailable)
+    }
+
+    @Test
+    fun enabledExperimentalProviderIsUsed() = runTest {
+        val experimental = object : PlaybackProvider {
+            override val id = "experimental"
+            override val name = "Experimental"
+            override val isExperimental = true
+            override suspend fun sourcesFor(anime: Anime, episodeNumber: Int): List<PlaybackSource> =
+                listOf(streamingSource().copy(providerId = id, providerName = name))
+        }
+        val manager = PlaybackSessionManager(
+            FakeSourceRepository(emptyList()),
+            AuthorizedPlaybackProviderRegistry(setOf(experimental)),
+        )
+        val plan = manager.plan(anime, 1, setOf("experimental"))
+        assertTrue(plan.primary is PlaybackSelection.InApp)
+        assertTrue(plan.providerErrors.isEmpty())
+    }
+
+    @Test
+    fun providerFailureIsReportedAndClearedAfterRecovery() = runTest {
+        var failing = true
+        val experimental = object : PlaybackProvider {
+            override val id = "experimental"
+            override val name = "Experimental"
+            override val isExperimental = true
+            override suspend fun sourcesFor(anime: Anime, episodeNumber: Int): List<PlaybackSource> {
+                if (failing) throw IllegalStateException("provider down")
+                return listOf(streamingSource().copy(providerId = id, providerName = name))
+            }
+        }
+        val registry = AuthorizedPlaybackProviderRegistry(setOf(experimental))
+        val manager = PlaybackSessionManager(FakeSourceRepository(emptyList()), registry)
+        val first = manager.plan(anime, 1, setOf("experimental"))
+        assertEquals("provider down", first.providerErrors["experimental"])
+        assertEquals("provider down", registry.health.value["experimental"])
+        failing = false
+        val second = manager.plan(anime, 1, setOf("experimental"))
+        assertTrue(second.providerErrors.isEmpty())
+        assertTrue(second.primary is PlaybackSelection.InApp)
+        assertNull(registry.health.value["experimental"])
+    }
 }

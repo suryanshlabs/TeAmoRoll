@@ -1,5 +1,6 @@
 package dev.teamoroll.android.core.designsystem.component
 
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -35,6 +36,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -42,6 +44,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
 import coil.request.ImageRequest
+import dev.teamoroll.android.core.designsystem.R
 import dev.teamoroll.android.core.designsystem.theme.LocalDataSaverEnabled
 import dev.teamoroll.android.core.designsystem.theme.TeAmoSpacing
 import dev.teamoroll.android.core.model.Anime
@@ -388,4 +391,15 @@ fun statusLabel(status: String?): String = when (status?.uppercase()) {
     "CANCELLED" -> "Cancelled"
     "HIATUS" -> "Hiatus"
     else -> status?.lowercase()?.replaceFirstChar { it.uppercase() } ?: "Unknown"
+}
+
+
+/** Approved TeAmoRoll brand mark (deep purple tile with cream silhouette and coral strip). */
+@Composable
+fun BrandLogo(modifier: Modifier = Modifier, size: Dp = 44.dp) {
+    Image(
+        painter = painterResource(id = R.drawable.ic_teamo_logo),
+        contentDescription = "TeAmoRoll logo",
+        modifier = modifier.size(size),
+    )
 }

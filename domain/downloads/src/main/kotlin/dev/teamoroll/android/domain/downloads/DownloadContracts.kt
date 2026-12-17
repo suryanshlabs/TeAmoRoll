@@ -53,6 +53,21 @@ object DownloadRules {
 
     fun isContentUri(uri: String?): Boolean = uri?.trim()?.lowercase()?.startsWith("content://") == true
 
+    /** Sources allowed for a manual download: HTTPS or a user-picked content URI. */
+    fun isAllowedDownloadSource(url: String?): Boolean {
+        val value = url?.trim()?.lowercase() ?: return false
+        if (value.isEmpty()) return false
+        return value.startsWith("https://") || value.startsWith("content://")
+    }
+
+    /** Statuses that count as an active or finished task for duplicate prevention. */
+    fun isActiveOrCompleted(status: String?): Boolean =
+        status == "QUEUED" || status == "DOWNLOADING" || status == "PAUSED" || status == "COMPLETED"
+
+    /** A second request for the same episode and storage type reuses the existing task. */
+    fun isDuplicateTask(existingStorageType: String?, existingStatus: String?, requestedStorageType: String): Boolean =
+        existingStorageType == requestedStorageType && isActiveOrCompleted(existingStatus)
+
     fun allTransitions(from: String): Set<String> = when (from) {
         "QUEUED" -> setOf("DOWNLOADING", "PAUSED", "CANCELED", "FAILED")
         "DOWNLOADING" -> setOf("PAUSED", "COMPLETED", "FAILED", "CANCELED")

@@ -5,12 +5,19 @@
 | Module | Test | Covers |
 |---|---|---|
 | `core:model` | `FileNamesTest` | Branded root folder, folder segments, movie vs series naming, path-traversal and invalid-character sanitisation, length limit, zero-padded episode names, extension choice from MIME/URL/display name, segmented MIME detection |
+| `core:model` | `SettingsModelsTest` | SeekInterval options (5/10/15/30/60 seconds) and labels, default seek interval is 10 seconds, `seekIntervalMs` conversion, shared `labelForMillis`/`fromMillis` for buttons + overlay, `doubleTapSeekEnabled` default true, explicit values preserved, experimental playback sources off by default, download defaults and 2/4/8/16/32 + 1/2/3 option lists |
+| `core:diagnostics` | `DiagnosticSanitizerTest` | Redaction of URL query values, Authorization/Cookie/password fields, private paths, content URIs, long hex keys; normal hosts preserved; stack traces sanitized and bounded |
+| `core:diagnostics` | `DiagnosticLogStoreTest` | Codec round-trip and redaction before disk write, corrupt line tolerance, 300-entry bound keeps newest, byte-capped rotation into `.1` backup, clear removes both files, empty append is a no-op |
+| `core:diagnostics` | `DiagnosticLogFormatterTest` | Category filter, error count, latest error timestamp, latest-error copy, recent-log order/limit, report fields (app, version, version code, Android, device), sanitized report, empty states |
 | `core:common` | `HtmlTextTest`, `FormattersTest` | HTML → plain text (paragraphs, breaks, entities, tags, blank), friendly network error text, duration and byte formatting |
 | `domain:catalog` | `AnimeIdentityResolverTest` | Provider mapping priority, exact title merge, format conflict, remake/year conflict, season suffix handling, alternative title merge, fuzzy merge threshold, fuzzy year conflict, preferred canonical id, unrelated titles, normalisation/similarity |
 | `domain:catalog` | `CatalogAggregatorTest` | All-Libraries dedup for Tenrai only, Kitsu only, both, duplicate merge, alternative/English alias merge, format/year/remake separation, one-provider failure with partial results, all-providers failure |
-| `domain:playback` | `PlaybackSessionManagerTest`, `TrackMatcherTest` | Unavailable plan + message, external link validation/filtering/dedup, priority order (authorised in-app > local > external), DRM exclusion, provider failure isolation, next/previous episode rules, initial episode from progress, resume position thresholds, audio/subtitle track matching |
+| `domain:playback` | `PlaybackSessionManagerTest`, `TrackMatcherTest`, `ExperimentalPlaybackCatalogTest` | Unavailable plan + message, external link validation/filtering/dedup, priority order (authorised in-app > local > external), DRM exclusion, provider failure isolation and reported errors, disabled experimental provider receives no request, enabled experimental provider is used, error clears after recovery, next/previous episode rules, initial episode from progress, resume position thresholds, audio/subtitle track matching, public test catalog IDs/HTTPS/not-anime labels |
 | `domain:downloads` | `DownloadRulesTest` | Free-space margin with known/unknown size, URL classification, allowed status transitions |
-| `core:navigation` | `TeAmoDestinationsTest` | Five bottom destinations, details/player route builders, genre query encoding, local player encoding |
+| `core:navigation` | `TeAmoDestinationsTest` | Five bottom destinations, details/player/managed/diagnostics routes, genre query encoding, local player encoding |
+| `domain:catalog` | `SourceManagementTest` | Disabled sources never eligible, retired sources never eligible, single-source selection, clear rejection messages (disabled/unknown/none enabled), provider health recorded/cleared and previous failures kept, blank error fallback |
+| `domain:storage` | `CacheRulesTest` | Export scratch dir never in temporary cache, image cache separate, usage normalisation and stable category order, negative bytes clamped, totals, freed bytes never negative, every category needs confirmation with kept-data note |
+| `domain:playback` | `WhereToWatchBuilderTest` | Empty plan unavailable message, authorised in-app listed first, DRM sources excluded, local source becomes on-device option, external links deduplicated with URL and "outside TeAmoRoll" detail |
 | `data:catalog` | `ProviderMappingTest` | Tenrai DTO mapping (titles, synonyms, score conversion, duration parsing, images, genres, studios, external links, relations, episodes) and Kitsu JSON:API mapping (titles, categories, images, pagination, format/year local filters), invalid ids |
 | `data:downloads` | `MultiConnectionDownloaderTest` | 2/4/8/16/32 connection configurations against a local HTTP server (file integrity, byte offsets, no duplicates/missing bytes), 416/200 range rejection fallback, no-range server fallback, provider/device cap, invalid Content-Range, 429/503 Retry-After, pause/cancel resume, changed ETag restart, cancellation, insufficient space rule |
 
@@ -22,6 +29,8 @@ No device or emulator was available in the build environment (no KVM), so the fo
 - Foreground download service, notifications, Wi-Fi-only blocking, pause/resume/cancel/retry/delete.
 - Type B Media3 managed downloads (no bundled provider produces an eligible source in this build).
 - Live network calls from the app process (Tenrai and Kitsu were verified from the build environment with curl; the mappers are tested with a fake API and a local HTTP server).
+- Error & Logs UI, clipboard copy, uncaught-exception capture, log file rotation on real app storage, and file permissions.
+- Experimental public test-stream playback (HLS/DASH), seeking, buffering, retry, source failure and player cleanup. The manifest URLs returned HTTP 200 in the build environment, but HTTP reachability does not prove playback.
 
 ## Suggested manual test checklist
 
@@ -36,3 +45,25 @@ No device or emulator was available in the build environment (no KVM), so the fo
 9. Toggle Wi-Fi-only and try a download on mobile data: blocked with message.
 10. Rotate/fullscreen in the player; back saves progress and stops playback.
 11. Enable Data Saver and open a multi-quality source (if any) to confirm the cap; check no auto-download occurs from streaming.
+12. Settings → Playback: set **Seek interval** to 15 seconds and confirm the player Back/Forward skip buttons move by 15 seconds. Double-tap the left video area to seek back 15 seconds and the right area to seek forward 15 seconds; a temporary `-15 seconds` or `+15 seconds` overlay appears. Turn **Double-tap seeking** off and confirm the gestures no longer seek.
+13. Player single tap: tap once on the video surface and confirm controls toggle immediately (no double-tap delay). Double-tap must seek and leave the controls in their previous state.
+14. Settings → Manage sources: three sections are visible (A catalogue, B playback, C information). Toggle Tenrai or Kitsu off, kill and reopen the app, confirm the switch stays off and search no longer queries that source. Re-enable it. Turn both off and search: a clear "No metadata library is enabled" message with retry appears.
+15. Simulate a source failure (airplane mode) and run a search; open Manage sources and confirm the enabled source shows "Last request failed" with the error. Restore network, search again and confirm the error clears.
+16. Details → Where to Watch: for a title with no local file and no official link, the unavailable message appears; link a local file and confirm "On this device" appears; open a title whose metadata has an official link and confirm the link row opens the browser. No provider name or link is invented.
+17. Settings → Storage: each cache category shows usage in MB. Tap Clear, confirm the dialog appears, cancel once (nothing changes), then confirm: usage refreshes, free space refreshes and a message appears. Downloaded files and library entries must still exist afterwards.
+18. Launcher icon (round and normal), Android 12+ splash and the Home/Settings logo show the new TeAmoRoll mark. Check the adaptive icon is not cropped.
+19. Set Connections per download to 2/4/8/16/32 and download a range-capable file; confirm requested/effective connections and that the file is intact. Start the same download again and confirm no duplicate task is created. Let free space run low and confirm the clear insufficient-space message.
+20. Settings → Error & Logs: open with no errors and confirm the empty state. Trigger a source failure (airplane mode search), open Error & Logs and confirm the entry has timestamp, severity, category, component, code, message and expandable stack trace. Check **Copy latest error**, **Copy diagnostic report** and **Copy recent logs** paste readable plain text. Confirm no token, password, private path or URL query value is present.
+21. Filter Error & Logs by Playback, Network, Sources, Downloads, Storage and Application; confirm only matching entries show. Tap Clear logs, cancel once, then confirm; all entries disappear.
+22. Settings → Manage sources: confirm production Playback sources still shows no licensed anime provider, and Experimental playback sources is a separate section with both public test streams off by default. Enable one, kill and reopen the app, confirm it stays enabled. Tap **Test playback in player**; confirm the title says "not anime" and playback controls work. Check playback errors appear in Error & Logs. Disable the source and confirm the test button disappears.
+23. Trigger an uncaught exception in a debug build (or simulate by failing a provider) and reopen the app: prior diagnostic entries are still present. Confirm the app does not crash when the diagnostics file cannot be written.
+24. Confirm clear cache (image, temporary, metadata) never deletes exported downloads, managed offline downloads, Library rows or watch progress.
+
+## Latest local verification (2026-12-17, version 1.3.0 / versionCode 4)
+
+- `gradle --no-daemon test :app:assembleDebug`: **BUILD SUCCESSFUL**. 144 distinct test cases across 19 test classes; 191 test executions in 26 XML files (debug and release variants where both ran); 0 failures, 0 errors, 0 skipped.
+- `gradle --no-daemon :core:model:test :core:navigation:test :app:assembleRelease`: **BUILD SUCCESSFUL**. Release APK is unsigned because no `TEAMO_*` signing secrets are configured.
+- `gradle --no-daemon :app:lintDebug`: **BUILD SUCCESSFUL** with 0 errors and 77 warnings (mostly newer-dependency/newer-Android-version notices); HTML report at `app/build/reports/lint-results-debug.html`.
+- `aapt2 dump badging`: package `dev.teamoroll.android`, versionName `1.3.0`, versionCode `4`, label `TeAmoRoll`, adaptive launcher icon present.
+- `apksigner verify`: debug APK verifies with the debug key; release APK correctly reports unsigned (`DOES NOT VERIFY: Missing META-INF/MANIFEST.MF`).
+- Endpoint checks (not playback tests): both public experimental test stream URLs returned HTTP 200. Real-device playback and UI checks remain outstanding.

@@ -1,0 +1,464 @@
+package dev.teamoroll.android.feature.settings
+
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
+import androidx.hilt.navigation.compose.hiltViewModel
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import dev.teamoroll.android.core.designsystem.component.MetaPill
+import dev.teamoroll.android.core.designsystem.theme.TeAmoSpacing
+import dev.teamoroll.android.domain.catalog.ProviderInfo
+
+/**
+ * Settings > Manage Sources.
+ *
+ * Three separate sections, matching the v2.0 specification:
+ * A. Anime catalogue / metadata sources (enable/disable, status, errors)
+ * B. Playback sources (authorised providers only; never mixed with metadata)
+ * C. Additional information sources (retired / informational rows)
+ */
+@Composable
+fun ManageSourcesRoute(
+    onBack: () -> Unit,
+    onTestPlayback: (title: String, url: String) -> Unit,
+    viewModel: SettingsViewModel = hiltViewModel(),
+) {
+    val state by viewModel.state.collectAsStateWithLifecycle()
+    ManageSourcesScreen(
+        state = state,
+        onBack = onBack,
+        onProviderEnabled = viewModel::setProviderEnabled,
+        onExperimentalPlaybackEnabled = viewModel::setExperimentalPlaybackEnabled,
+        onTestPlayback = onTestPlayback,
+    )
+}
+
+@Composable
+fun ManageSourcesScreen(
+    state: SettingsUiState,
+    onBack: () -> Unit,
+    onProviderEnabled: (String, Boolean) -> Unit,
+    onExperimentalPlaybackEnabled: (String, Boolean) -> Unit = { _, _ -> },
+    onTestPlayback: (title: String, url: String) -> Unit = { _, _ -> },
+) {
+    LazyColumn(
+        modifier = Modifier.fillMaxSize(),
+        contentPadding = PaddingValues(bottom = TeAmoSpacing.xxl),
+        verticalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        item(key = "topbar") {
+            Row(
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 4.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                IconButton(onClick = onBack) {
+                    Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "Back")
+                }
+                Text(
+                    text = "Manage sources",
+                    style = MaterialTheme.typography.titleLarge,
+                    modifier = Modifier.weight(1f),
+                )
+            }
+        }
+        item(key = "intro") {
+            Text(
+                text = "Catalogue sources, playback providers and information sources are separate. " +
+                    "Experimental playback sources are listed in their own section and are off by default. " +
+                    "Turning a source off stops all requests to it. Changes are saved and survive app restarts.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(horizontal = TeAmoSpacing.screenHorizontal),
+            )
+        }
+
+        // A. Anime catalogue / metadata sources
+        item(key = "catalog-header") {
+            SourceSectionHeader(
+                index = "A",
+                title = "Anime catalogue sources",
+                subtitle = "Metadata and search sources. Enabled sources are queried together by All Libraries search.",
+            )
+        }
+        items(state.catalogSources, key = { "catalog-${it.id}" }) { provider ->
+            CatalogSourceCard(
+                provider = provider,
+                enabled = provider.id in state.enabledProviderIds,
+                error = state.providerHealth[provider.id],
+                onEnabledChange = { checked -> onProviderEnabled(provider.id, checked) },
+            )
+        }
+        if (state.catalogSources.isEmpty()) {
+            item(key = "catalog-empty") {
+                SourceInfoCard(
+                    title = "No catalogue source is installed",
+                    body = "Install a compatible metadata source before searching.",
+                )
+            }
+        }
+        item(key = "catalog-note") {
+            Text(
+                text = "At least one catalogue source must stay enabled to search. Duplicate anime from different sources are merged into one card.",
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(horizontal = TeAmoSpacing.screenHorizontal),
+            )
+        }
+
+        // B. Playback sources
+        item(key = "playback-header") {
+            SourceSectionHeader(
+                index = "B",
+                title = "Playback sources",
+                subtitle = "Licensed, authorised in-app providers only. A metadata source never supplies playback links.",
+            )
+        }
+        items(state.playbackSources, key = { "playback-${it.id}" }) { provider ->
+            Surface(
+                shape = RoundedCornerShape(16.dp),
+                color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                modifier = Modifier.fillMaxWidth().padding(horizontal = TeAmoSpacing.screenHorizontal),
+            ) {
+                Column(modifier = Modifier.padding(14.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(provider.name, style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
+                        MetaPill("Authorised")
+                    }
+                    Spacer(Modifier.height(4.dp))
+                    Text("Integration: ${provider.integrationMethod}", style = MaterialTheme.typography.bodySmall)
+                    Text(
+                        "Playback methods: ${provider.playbackMethods.joinToString(", ")}",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    Text(
+                        "Region: ${provider.regionRestrictions} · Offline downloads: ${if (provider.offlineDownloadAllowed) "allowed" else "not allowed"}",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    Text(
+                        "Audio / subtitles: ${provider.audioSubtitleSupport}",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    if (provider.developerDocumentation.isNotBlank()) {
+                        Text(
+                            "Docs: ${provider.developerDocumentation}",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.tertiary,
+                        )
+                    }
+                }
+            }
+        }
+        if (state.playbackSources.isEmpty()) {
+            item(key = "playback-empty") {
+                Surface(
+                    shape = RoundedCornerShape(16.dp),
+                    color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = TeAmoSpacing.screenHorizontal),
+                ) {
+                    Column(modifier = Modifier.padding(14.dp)) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text("No authorised in-app provider installed", style = MaterialTheme.typography.titleSmall, modifier = Modifier.weight(1f))
+                            MetaPill("Not available")
+                        }
+                        Spacer(Modifier.height(4.dp))
+                        Text(
+                            text = "TeAmoRoll ships no licensed anime streaming integration. It never scrapes websites or bypasses DRM. " +
+                                "Legal public test streams are available only in the experimental section below.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                }
+            }
+            item(key = "local-playback") {
+                SourceInfoCard(
+                    title = "Available on-device playback",
+                    body = "Local video files you link, exported downloads in your TeAmoRoll folder, and completed managed offline packages play inside TeAmoRoll.",
+                )
+            }
+        }
+
+        // Experimental playback sources are separate from production playback providers.
+        item(key = "experimental-header") {
+            SourceSectionHeader(
+                index = "B2",
+                title = "Experimental playback sources",
+                subtitle = "For playback testing only. These sources are off by default, are not anime providers and never appear in anime search or catalogue results.",
+            )
+        }
+        if (state.experimentalPlaybackProviders.isNotEmpty()) {
+            items(state.experimentalPlaybackProviders, key = { "experimental-provider-${it.id}" }) { provider ->
+                val enabled = provider.id in state.settings.enabledExperimentalPlaybackProviders
+                val error = state.playbackProviderErrors[provider.id]
+                Surface(
+                    shape = RoundedCornerShape(16.dp),
+                    color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = TeAmoSpacing.screenHorizontal),
+                ) {
+                    Column(modifier = Modifier.padding(14.dp)) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(provider.name, style = MaterialTheme.typography.titleMedium)
+                                Text(
+                                    text = when {
+                                        error != null && enabled -> "Experimental · Enabled · Last request failed"
+                                        enabled -> "Experimental · Enabled"
+                                        else -> "Experimental · Disabled · no requests"
+                                    },
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = if (enabled) MaterialTheme.colorScheme.tertiary else MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
+                            Switch(
+                                checked = enabled,
+                                onCheckedChange = { checked -> onExperimentalPlaybackEnabled(provider.id, checked) },
+                            )
+                        }
+                        Spacer(Modifier.height(4.dp))
+                        Text("Integration: ${provider.integrationMethod}", style = MaterialTheme.typography.bodySmall)
+                        Text(
+                            "Region: ${provider.regionRestrictions} · Offline downloads: ${if (provider.offlineDownloadAllowed) "allowed" else "not allowed"}",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                        if (error != null) {
+                            Spacer(Modifier.height(6.dp))
+                            Surface(
+                                shape = RoundedCornerShape(10.dp),
+                                color = MaterialTheme.colorScheme.errorContainer,
+                                modifier = Modifier.fillMaxWidth(),
+                            ) {
+                                Text(
+                                    text = "Last error: $error",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onErrorContainer,
+                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        items(state.experimentalTestSources, key = { "experimental-test-${it.id}" }) { source ->
+            Surface(
+                shape = RoundedCornerShape(16.dp),
+                color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                modifier = Modifier.fillMaxWidth().padding(horizontal = TeAmoSpacing.screenHorizontal),
+            ) {
+                Column(modifier = Modifier.padding(14.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(source.name, style = MaterialTheme.typography.titleMedium)
+                            Text(
+                                text = if (source.enabled) "Experimental · Enabled" else "Experimental · Disabled · no requests",
+                                style = MaterialTheme.typography.labelMedium,
+                                color = if (source.enabled) MaterialTheme.colorScheme.tertiary else MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                        Switch(
+                            checked = source.enabled,
+                            onCheckedChange = { checked -> onExperimentalPlaybackEnabled(source.id, checked) },
+                        )
+                    }
+                    Spacer(Modifier.height(6.dp))
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        MetaPill("Experimental")
+                        Spacer(Modifier.width(6.dp))
+                        MetaPill(source.formatLabel)
+                    }
+                    Spacer(Modifier.height(6.dp))
+                    Text(
+                        text = source.description,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    if (source.enabled) {
+                        Spacer(Modifier.height(8.dp))
+                        OutlinedButton(onClick = { onTestPlayback(source.title, source.url) }) {
+                            Text("Test playback in player")
+                        }
+                        Spacer(Modifier.height(4.dp))
+                        Text(
+                            text = "Playback errors are recorded in Error & Logs. This stream is separate from the anime catalogue and Library.",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                }
+            }
+        }
+        item(key = "experimental-note") {
+            Text(
+                text = "Public HLS/DASH test streams check playback, seeking, buffering and error handling. They are not anime content. " +
+                    "Unofficial anime scrapers and unlicensed stream sources are never added.",
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(horizontal = TeAmoSpacing.screenHorizontal),
+            )
+        }
+
+        // C. Additional information sources
+        item(key = "info-header") {
+            SourceSectionHeader(
+                index = "C",
+                title = "Additional information sources",
+                subtitle = "Informational rows that are unavailable and cannot be enabled. They make no network requests.",
+            )
+        }
+        items(state.informationSources, key = { "info-${it.id}" }) { provider ->
+            Surface(
+                shape = RoundedCornerShape(16.dp),
+                color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                modifier = Modifier.fillMaxWidth().padding(horizontal = TeAmoSpacing.screenHorizontal),
+            ) {
+                Column(modifier = Modifier.padding(14.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(provider.displayName, style = MaterialTheme.typography.titleSmall, modifier = Modifier.weight(1f))
+                        MetaPill("Unavailable")
+                    }
+                    Spacer(Modifier.height(4.dp))
+                    Text(provider.attribution, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    provider.note?.let { note ->
+                        Spacer(Modifier.height(4.dp))
+                        Text(note, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                }
+            }
+        }
+        item(key = "info-official-links") {
+            SourceInfoCard(
+                title = "Official provider links",
+                body = "Metadata may list official streaming links for a title. Where present, they appear in Details > Where to Watch and open in your browser. " +
+                    "They are not in-app playback providers.",
+            )
+        }
+    }
+}
+
+@Composable
+private fun SourceSectionHeader(index: String, title: String, subtitle: String) {
+    Column(modifier = Modifier.padding(horizontal = TeAmoSpacing.screenHorizontal, vertical = 6.dp)) {
+        Text(
+            text = "$index. $title",
+            style = MaterialTheme.typography.headlineSmall,
+        )
+        Spacer(Modifier.height(2.dp))
+        Text(
+            text = subtitle,
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+    }
+}
+
+@Composable
+private fun CatalogSourceCard(
+    provider: ProviderInfo,
+    enabled: Boolean,
+    error: String?,
+    onEnabledChange: (Boolean) -> Unit,
+) {
+    Surface(
+        shape = RoundedCornerShape(16.dp),
+        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+        modifier = Modifier.fillMaxWidth().padding(horizontal = TeAmoSpacing.screenHorizontal),
+    ) {
+        Column(modifier = Modifier.padding(14.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(provider.displayName, style = MaterialTheme.typography.titleMedium)
+                    Text(
+                        text = when {
+                            error != null && enabled -> "Enabled · Last request failed"
+                            enabled -> "Enabled"
+                            else -> "Disabled · no requests"
+                        },
+                        style = MaterialTheme.typography.labelMedium,
+                        color = if (enabled) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                Switch(checked = enabled, onCheckedChange = onEnabledChange)
+            }
+            Spacer(Modifier.height(6.dp))
+            Text(
+                text = provider.attribution,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            provider.note?.let { note ->
+                Spacer(Modifier.height(4.dp))
+                Text(
+                    text = note,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            if (error != null) {
+                Spacer(Modifier.height(6.dp))
+                Surface(
+                    shape = RoundedCornerShape(10.dp),
+                    color = MaterialTheme.colorScheme.errorContainer,
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Text(
+                        text = "Last error: $error",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onErrorContainer,
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                    )
+                }
+            }
+            provider.termsUrl?.let { url ->
+                Spacer(Modifier.height(4.dp))
+                Text(
+                    text = "Terms: $url",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.tertiary,
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun SourceInfoCard(title: String, body: String) {
+    Surface(
+        shape = RoundedCornerShape(16.dp),
+        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+        modifier = Modifier.fillMaxWidth().padding(horizontal = TeAmoSpacing.screenHorizontal),
+    ) {
+        Column(modifier = Modifier.padding(14.dp)) {
+            Text(title, style = MaterialTheme.typography.titleSmall)
+            Spacer(Modifier.height(4.dp))
+            Text(body, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+    }
+}

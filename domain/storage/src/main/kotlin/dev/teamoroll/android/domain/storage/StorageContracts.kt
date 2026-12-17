@@ -2,6 +2,7 @@ package dev.teamoroll.android.domain.storage
 
 import dev.teamoroll.android.core.model.StorageLocation
 import dev.teamoroll.android.core.model.ThemeMode
+import dev.teamoroll.android.core.model.SeekInterval
 import dev.teamoroll.android.core.model.UserSettings
 import kotlinx.coroutines.flow.Flow
 
@@ -18,6 +19,9 @@ interface SettingsRepository {
     suspend fun setConnectionsPerDownload(count: Int)
     suspend fun setSimultaneousDownloads(count: Int)
     suspend fun setMetadataProviderEnabled(providerId: String, enabled: Boolean)
+    suspend fun setSeekInterval(interval: SeekInterval)
+    suspend fun setDoubleTapSeekEnabled(enabled: Boolean)
+    suspend fun setExperimentalPlaybackProviderEnabled(providerId: String, enabled: Boolean)
 }
 
 interface StorageDirectoryRepository {

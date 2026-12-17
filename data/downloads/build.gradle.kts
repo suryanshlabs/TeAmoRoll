@@ -8,6 +8,7 @@ dependencies {
     implementation(project(":core:model"))
     implementation(project(":core:database"))
     implementation(project(":core:common"))
+    implementation(project(":core:diagnostics"))
     implementation(project(":core:storage"))
     implementation(project(":core:downloads"))
     implementation(project(":core:network"))

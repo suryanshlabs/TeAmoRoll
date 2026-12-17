@@ -20,6 +20,7 @@ rootProject.name = "TeAmoRoll"
 include(":app")
 
 include(":core:common")
+include(":core:diagnostics")
 include(":core:model")
 include(":core:designsystem")
 include(":core:navigation")

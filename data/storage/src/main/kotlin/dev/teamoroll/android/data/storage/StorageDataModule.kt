@@ -4,6 +4,7 @@ import dagger.Binds
 import dagger.Module
 import dagger.hilt.InstallIn
 import dagger.hilt.components.SingletonComponent
+import dev.teamoroll.android.domain.storage.CacheRepository
 import dev.teamoroll.android.domain.storage.SettingsRepository
 import dev.teamoroll.android.domain.storage.StorageDirectoryRepository
 import javax.inject.Singleton
@@ -18,4 +19,8 @@ abstract class StorageDataModule {
     @Binds
     @Singleton
     abstract fun bindStorageDirectoryRepository(impl: StorageDirectoryRepositoryImpl): StorageDirectoryRepository
+
+    @Binds
+    @Singleton
+    abstract fun bindCacheRepository(impl: CacheRepositoryImpl): CacheRepository
 }

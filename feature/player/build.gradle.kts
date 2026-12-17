@@ -7,6 +7,7 @@ dependencies {
     implementation(project(":domain:downloads"))
     implementation(project(":domain:storage"))
     implementation(project(":core:media"))
+    implementation(project(":core:diagnostics"))
     implementation(libs.media3.ui)
     implementation(libs.media3.common)
     implementation(libs.media3.exoplayer)

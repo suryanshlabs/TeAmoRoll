@@ -40,6 +40,7 @@ import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.teamoroll.android.core.designsystem.component.AnimePosterCard
+import dev.teamoroll.android.core.designsystem.component.BrandLogo
 import dev.teamoroll.android.core.designsystem.component.AttributionText
 import dev.teamoroll.android.core.designsystem.component.EmptyState
 import dev.teamoroll.android.core.designsystem.component.ErrorState
@@ -88,6 +89,8 @@ fun HomeScreen(
                     .padding(horizontal = TeAmoSpacing.screenHorizontal, vertical = TeAmoSpacing.sm),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
+                BrandLogo(size = 44.dp)
+                Spacer(Modifier.width(10.dp))
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
                         text = "TeAmoRoll",

@@ -49,3 +49,10 @@ Settings → Clear temporary files clears the export temp files and stale entrie
 ## Local file linking
 
 Users can link a video file for an anime/episode with `ACTION_OPEN_DOCUMENT` (`video/*`). The URI is stored in `local_sources` with `takePersistableUriPermission` where supported. The player plays it directly and the Download sheet can copy it into the TeAmoRoll folder.
+
+## Cache categories (Settings > Storage)
+
+- **Image cache** — Coil disk/memory cache (`cache/image_cache`) for posters and banners. Clearing keeps downloads and metadata.
+- **Temporary files** — other files in the app cache directory. `export_tmp` (in-progress export scratch files) is always kept.
+- **Metadata cache** — cached anime catalogue rows in Room (`anime`, plus child aliases/mappings/episodes/relations). Clearing deletes only rows not referenced by `watchlist`, `watch_progress`, `playback_history` or `downloads`, then runs `VACUUM` to reclaim space.
+- Exported downloads live in the user-selected SAF folder (`TeAmoRoll/...`), and managed offline downloads live in Media3 storage; neither is inside these cache buckets, so cache cleanup never deletes downloaded anime.

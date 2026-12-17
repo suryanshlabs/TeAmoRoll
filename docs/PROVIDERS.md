@@ -1,5 +1,7 @@
 # Metadata and Streaming Providers
 
+Metadata catalogues and streaming/playback providers are separate registries. Users manage them in **Settings → Manage sources**, which has anime catalogue sources, production playback sources, a separate **Experimental playback sources** section, and additional information sources. The older Manage libraries screen remains available.
+
 Metadata catalogues and streaming/playback providers are separate registries:
 
 - `AnimeMetadataProviderRegistry` — metadata only.
@@ -35,14 +37,25 @@ The public Jikan API was discontinued on **1 October 2026** (Jikan issue #613). 
 
 See [PROVIDER_COMPATIBILITY.md](PROVIDER_COMPATIBILITY.md) for the candidate review (availability, terms, authentication, rate limits, fields, attribution, decision).
 
-## Streaming providers: none bundled
+## Streaming providers: no licensed anime provider bundled
 
-`PlaybackModule` provides an empty `AuthorizedPlaybackProviderRegistry`. TeAmoRoll ships **no** in-app streaming provider. The empty registry is not an online streaming integration. The `PlaybackProvider` model records name, official website, developer documentation, integration method, playback methods, region restrictions, offline download permission, and audio/subtitle support. Adding a provider requires:
+`PlaybackModule` provides an empty `AuthorizedPlaybackProviderRegistry` for production providers. TeAmoRoll ships **no** licensed anime streaming provider. The empty registry is not an online streaming integration. The `PlaybackProvider` model records name, official website, developer documentation, integration method, playback methods, region restrictions, offline download permission, audio/subtitle support and `isExperimental`. Experimental providers are off by default, receive no requests while disabled, and their errors are shown in Manage sources. Adding a provider requires:
 
 1. A documented, authorised source whose terms permit the intended in-app playback (and offline downloads if Type B is used).
 2. An implementation registered in `AuthorizedPlaybackProviderRegistry` only.
 3. HTTPS URLs, accurate MIME/quality metadata, and no DRM circumvention (DRM-protected sources are filtered out).
 4. No scraping, no arbitrary stream aggregation, no restricted download extraction.
+
+## Experimental playback test streams (not anime)
+
+Settings → Manage sources → **Experimental playback sources** lists legal public HLS/DASH test streams for testing the Media3 pipeline:
+
+- Mux public test stream: `https://test-streams.mux.dev/x36xhzz/x36xhzz.m3u8` (HLS).
+- Shaka Player demo asset: `https://storage.googleapis.com/shaka-demo-assets/angel-one/dash.mpd` (DASH).
+
+Both URLs returned HTTP 200 on 2026-12-17 during the research pass. They are not anime content, are not metadata sources, and are never attached to anime search, Library entries or production provider lists. They are off by default and each can be enabled/disabled separately. The catalog lives in one file (`domain/playback/ExperimentalPlaybackCatalog.kt`) so it can be removed without changing the player.
+
+Unofficial anime scrapers and unattributed stream aggregators on GitHub are **not** integrated, even when a repository is active or has an MIT license. A repository license does not grant rights to the anime streams it aggregates. See [GITHUB_PROVIDER_RESEARCH.md](GITHUB_PROVIDER_RESEARCH.md).
 
 ## Links shown in the app
 

@@ -5,4 +5,6 @@ dependencies {
     implementation(project(":domain:library"))
     implementation(project(":domain:playback"))
     implementation(project(":domain:downloads"))
+    implementation(project(":domain:storage"))
+    implementation(project(":core:diagnostics"))
 }

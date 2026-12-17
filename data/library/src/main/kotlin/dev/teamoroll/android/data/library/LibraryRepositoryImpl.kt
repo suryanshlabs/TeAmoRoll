@@ -10,6 +10,8 @@ import dev.teamoroll.android.core.database.PlaybackHistoryEntity
 import dev.teamoroll.android.core.database.WatchProgressEntity
 import dev.teamoroll.android.core.database.WatchlistEntity
 import dev.teamoroll.android.core.database.WatchlistRow
+import dev.teamoroll.android.core.diagnostics.DiagnosticCategory
+import dev.teamoroll.android.core.diagnostics.Diagnostics
 import dev.teamoroll.android.core.model.Anime
 import dev.teamoroll.android.core.model.AnimeTitle
 import dev.teamoroll.android.core.model.ContinueWatching
@@ -187,6 +189,14 @@ class LibraryRepositoryImpl @Inject constructor(
                     playbackMode = mode.name,
                     watchedAt = System.currentTimeMillis(),
                 ),
+            )
+        }.onFailure { error ->
+            Diagnostics.error(
+                category = DiagnosticCategory.STORAGE,
+                component = "LibraryRepositoryImpl",
+                code = "DATABASE_WRITE_FAILED",
+                message = "Could not save playback history.",
+                throwable = error,
             )
         }
         Unit

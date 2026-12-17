@@ -11,6 +11,8 @@ import dev.teamoroll.android.core.database.PreferenceDao
 import dev.teamoroll.android.core.database.ProviderMappingEntity
 import dev.teamoroll.android.core.database.TeAmoDatabase
 import dev.teamoroll.android.core.database.UserPreferenceEntity
+import dev.teamoroll.android.core.diagnostics.DiagnosticCategory
+import dev.teamoroll.android.core.diagnostics.Diagnostics
 import dev.teamoroll.android.core.model.Anime
 import dev.teamoroll.android.core.model.AnimeDetail
 import dev.teamoroll.android.core.model.AnimePage
@@ -30,12 +32,14 @@ import dev.teamoroll.android.domain.catalog.CatalogFormat
 import dev.teamoroll.android.domain.catalog.CatalogProviderIds
 import dev.teamoroll.android.domain.catalog.CatalogRepository
 import dev.teamoroll.android.domain.catalog.CatalogSort
+import dev.teamoroll.android.domain.catalog.CatalogSourceSelection
 import dev.teamoroll.android.domain.catalog.IdentityCandidateSet
 import dev.teamoroll.android.domain.catalog.IdentityMatch
 import dev.teamoroll.android.domain.catalog.MetadataException
 import dev.teamoroll.android.domain.catalog.ProviderAnime
 import dev.teamoroll.android.domain.catalog.ProviderDetail
 import dev.teamoroll.android.domain.catalog.ProviderEpisode
+import dev.teamoroll.android.domain.catalog.ProviderHealth
 import dev.teamoroll.android.domain.catalog.ProviderInfo
 import dev.teamoroll.android.domain.catalog.ProviderPage
 import dev.teamoroll.android.domain.catalog.ProviderRelation
@@ -47,8 +51,10 @@ import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.supervisorScope
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -71,6 +77,7 @@ class CatalogRepositoryImpl @Inject constructor(
     private val canonicalMutex = Mutex()
     private val homeCache = AtomicReference<Pair<String, Pair<Long, HomeContent>>?>(null)
     private val genresCache = AtomicReference<Pair<String, List<String>>?>(null)
+    private val providerHealth = MutableStateFlow<Map<String, String>>(emptyMap())
 
     override val metadataSourceName: String
         get() = registry.infos().joinToString(" + ") { it.displayName }
@@ -93,12 +100,21 @@ class CatalogRepositoryImpl @Inject constructor(
             activeProviders(settings).map { it.info }
         }
 
+    override fun observeProviderHealth(): Flow<Map<String, String>> = providerHealth
+
+    private fun recordHealth(succeeded: Collection<String>, failed: Map<String, String>) {
+        providerHealth.update { previous -> ProviderHealth.record(previous, succeeded, failed) }
+    }
+
+    private fun errorMessage(error: Throwable): String =
+        error.message?.takeIf { it.isNotBlank() } ?: error.javaClass.simpleName
+
     override suspend fun home(forceRefresh: Boolean): Result<HomeContent> = withContext(io) {
         runCatching {
             val settings = settingsRepository.settings.first()
             val providers = activeProviders(settings)
             if (providers.isEmpty()) {
-                throw MetadataException("No metadata library is enabled. Open Settings > Manage libraries.")
+                throw MetadataException("No metadata library is enabled. Open Settings > Manage sources.")
             }
             val provider = providers.first()
             val cacheKey = provider.info.id
@@ -109,6 +125,7 @@ class CatalogRepositoryImpl @Inject constructor(
             }
             try {
                 val remote = provider.home()
+                recordHealth(listOf(provider.info.id), emptyMap())
                 val all = listOf(remote.featured, remote.trending, remote.popular, remote.recent)
                 val mapped = canonicalizeAll(provider.info, all)
                 fun mapList(list: List<ProviderAnime>, requireFormat: Boolean = false): List<Anime> =
@@ -135,6 +152,14 @@ class CatalogRepositoryImpl @Inject constructor(
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
+                recordHealth(emptyList(), mapOf(provider.info.id to errorMessage(e)))
+                Diagnostics.error(
+                    category = DiagnosticCategory.SOURCES,
+                    component = "CatalogRepositoryImpl",
+                    code = "CATALOG_HOME_FAILED",
+                    message = "Home feed failed for ${provider.info.displayName}.",
+                    throwable = e,
+                )
                 cached?.second?.copy(fromCache = true) ?: buildOfflineHome() ?: throw e
             }
         }
@@ -152,16 +177,15 @@ class CatalogRepositoryImpl @Inject constructor(
         runCatching {
             val safePage = page.coerceAtLeast(1)
             val settings = settingsRepository.settings.first()
-            val enabled = activeProviders(settings)
-            if (enabled.isEmpty()) {
-                throw MetadataException("No metadata library is enabled. Open Settings > Manage libraries.")
+            val infos = registry.infos()
+            CatalogSourceSelection.rejectionMessage(infos, settings.enabledMetadataProviders, sourceId)?.let { message ->
+                throw MetadataException(message)
             }
-            val selected = if (sourceId.isNullOrBlank()) {
-                enabled
-            } else {
-                enabled.filter { it.info.id == sourceId }.ifEmpty {
-                    throw MetadataException("This library is turned off. Enable it in Settings > Manage libraries.")
-                }
+            val selected = CatalogSourceSelection
+                .eligible(infos, settings.enabledMetadataProviders, sourceId)
+                .mapNotNull { info -> registry.byId(info.id) }
+            if (selected.isEmpty()) {
+                throw MetadataException("No metadata library is enabled. Open Settings > Manage sources.")
             }
             val outcomes = supervisorScope {
                 selected.map { provider ->
@@ -182,12 +206,19 @@ class CatalogRepositoryImpl @Inject constructor(
                 }.awaitAll()
             }
             val merged = CatalogAggregator.merge(outcomes, safePage)
+            recordHealth(merged.succeededProviderIds, merged.failedProviders)
             if (merged.succeededProviderIds.isEmpty()) {
                 if (safePage == 1) {
                     offlineSearch(query, genres, format, year)?.let { offline ->
                         return@runCatching offline.copy(providerErrors = merged.failedProviders)
                     }
                 }
+                Diagnostics.error(
+                    category = DiagnosticCategory.SOURCES,
+                    component = "CatalogRepositoryImpl",
+                    code = "CATALOG_SEARCH_FAILED",
+                    message = "Catalogue search failed for all enabled sources (page $safePage).",
+                )
                 val firstError = outcomes.firstNotNullOfOrNull { it.result.exceptionOrNull() }
                 throw firstError ?: MetadataException("All metadata libraries failed to respond. Try again.")
             }
@@ -227,7 +258,7 @@ class CatalogRepositoryImpl @Inject constructor(
                 val enabled = activeProviders(settings)
                 if (enabled.isEmpty()) {
                     if (cachedDetail != null) return@runCatching cachedDetail
-                    throw MetadataException("No metadata library is enabled. Open Settings > Manage libraries.")
+                    throw MetadataException("No metadata library is enabled. Open Settings > Manage sources.")
                 }
                 val mappings = animeDao.getAllMappings().filter { it.animeId == animeId }
                 val mappedProviderIds = mappings.map { it.providerId }.toSet()
@@ -319,6 +350,13 @@ class CatalogRepositoryImpl @Inject constructor(
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
+                Diagnostics.error(
+                    category = DiagnosticCategory.SOURCES,
+                    component = "CatalogRepositoryImpl",
+                    code = "CATALOG_DETAILS_FAILED",
+                    message = "Anime details could not be loaded or refreshed.",
+                    throwable = e,
+                )
                 if (cachedDetail != null) cachedDetail else throw e
             }
         }
@@ -329,7 +367,7 @@ class CatalogRepositoryImpl @Inject constructor(
             val settings = settingsRepository.settings.first()
             val active = activeProviders(settings)
             if (active.isEmpty()) {
-                throw MetadataException("No metadata library is enabled. Open Settings > Manage libraries.")
+                throw MetadataException("No metadata library is enabled. Open Settings > Manage sources.")
             }
             val key = active.joinToString(",") { it.info.id }
             genresCache.get()?.takeIf { it.first == key && it.second.isNotEmpty() }?.let { cached ->
@@ -383,6 +421,12 @@ class CatalogRepositoryImpl @Inject constructor(
     ): Result<T> = try {
         val value = withTimeoutOrNull(timeoutMs) { block() }
         if (value == null) {
+            Diagnostics.warn(
+                category = DiagnosticCategory.NETWORK,
+                component = "CatalogRepositoryImpl",
+                code = "PROVIDER_TIMEOUT",
+                message = "A metadata provider timed out after ${timeoutMs} ms.",
+            )
             Result.failure(MetadataException("The library took too long to respond."))
         } else {
             Result.success(value)

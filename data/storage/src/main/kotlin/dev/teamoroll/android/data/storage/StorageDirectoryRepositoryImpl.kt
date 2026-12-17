@@ -5,6 +5,8 @@ import android.net.Uri
 import android.os.StatFs
 import dagger.hilt.android.qualifiers.ApplicationContext
 import dev.teamoroll.android.core.common.IoDispatcher
+import dev.teamoroll.android.core.diagnostics.DiagnosticCategory
+import dev.teamoroll.android.core.diagnostics.Diagnostics
 import dev.teamoroll.android.core.model.FileNames
 import dev.teamoroll.android.core.model.StorageLocation
 import dev.teamoroll.android.core.storage.SafDocumentStore
@@ -55,6 +57,14 @@ class StorageDirectoryRepositoryImpl @Inject constructor(
                     accessible = true,
                     rootFolderName = root.name ?: FileNames.ROOT_FOLDER,
                 )
+            }.onFailure { error ->
+                Diagnostics.error(
+                    category = DiagnosticCategory.STORAGE,
+                    component = "StorageDirectoryRepositoryImpl",
+                    code = "DOWNLOAD_FOLDER_SETUP_FAILED",
+                    message = "Could not use the selected download folder.",
+                    throwable = error,
+                )
             }
         }
 
@@ -68,6 +78,14 @@ class StorageDirectoryRepositoryImpl @Inject constructor(
             // Existing exported files and their permissions are intentionally left
             // untouched so earlier downloads stay playable and visible.
             settingsRepository.setExportDirectory(null, null)
+        }.onFailure { error ->
+            Diagnostics.error(
+                category = DiagnosticCategory.STORAGE,
+                component = "StorageDirectoryRepositoryImpl",
+                code = "DOWNLOAD_FOLDER_CLEAR_FAILED",
+                message = "Could not clear the saved download folder selection.",
+                throwable = error,
+            )
         }
     }
 

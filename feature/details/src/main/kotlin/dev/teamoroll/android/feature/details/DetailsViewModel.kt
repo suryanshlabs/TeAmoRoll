@@ -10,6 +10,8 @@ import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
 import dev.teamoroll.android.core.common.toUserMessage
+import dev.teamoroll.android.core.diagnostics.DiagnosticCategory
+import dev.teamoroll.android.core.diagnostics.Diagnostics
 import dev.teamoroll.android.core.model.AnimeDetail
 import dev.teamoroll.android.core.model.EpisodeWatchState
 import dev.teamoroll.android.core.model.LibraryEntry
@@ -22,9 +24,13 @@ import dev.teamoroll.android.domain.catalog.CatalogRepository
 import dev.teamoroll.android.domain.library.LibraryRepository
 import dev.teamoroll.android.domain.playback.PlaybackSessionManager
 import dev.teamoroll.android.domain.playback.PlaybackSourceRepository
+import dev.teamoroll.android.domain.playback.WhereToWatch
+import dev.teamoroll.android.domain.playback.WhereToWatchBuilder
+import dev.teamoroll.android.domain.storage.SettingsRepository
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import javax.inject.Inject
@@ -38,6 +44,7 @@ data class DetailsUiState(
     val progress: WatchProgress? = null,
     val watchStates: Map<Int, EpisodeWatchState> = emptyMap(),
     val plan: PlaybackPlan? = null,
+    val whereToWatch: WhereToWatch? = null,
     val targetEpisode: Int = 1,
     val linkedSources: List<PlaybackSource> = emptyList(),
     val message: String? = null,
@@ -49,6 +56,7 @@ class DetailsViewModel @Inject constructor(
     private val libraryRepository: LibraryRepository,
     private val sourceRepository: PlaybackSourceRepository,
     private val sessionManager: PlaybackSessionManager,
+    private val settingsRepository: SettingsRepository,
     @ApplicationContext private val appContext: Context,
     savedStateHandle: SavedStateHandle,
 ) : ViewModel() {
@@ -184,12 +192,27 @@ class DetailsViewModel @Inject constructor(
             libraryRepository.episodeWatchStates(animeId, episodeCount)
         }.getOrDefault(emptyMap())
         val target = sessionManager.initialEpisodeNumber(progress, detail.episodes)
-        val plan = sessionManager.plan(detail.anime, target)
+        val settings = settingsRepository.settings.first()
+        val plan = sessionManager.plan(
+            anime = detail.anime,
+            episodeNumber = target,
+            enabledExperimentalProviderIds = settings.enabledExperimentalPlaybackProviders,
+        )
+        plan.providerErrors.forEach { (providerId, message) ->
+            Diagnostics.error(
+                category = DiagnosticCategory.SOURCES,
+                component = "PlaybackSessionManager",
+                code = "PLAYBACK_PROVIDER_FAILED",
+                message = "Playback provider $providerId failed: $message",
+            )
+        }
+        val whereToWatch = WhereToWatchBuilder.build(plan)
         val linked = runCatching { sourceRepository.linkedLocalSourcesForAnime(animeId) }.getOrDefault(emptyList())
         _state.update {
             it.copy(
                 watchStates = states,
                 plan = plan,
+                whereToWatch = whereToWatch,
                 targetEpisode = target,
                 linkedSources = linked,
             )

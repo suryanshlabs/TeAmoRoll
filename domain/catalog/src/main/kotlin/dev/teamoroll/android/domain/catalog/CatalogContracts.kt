@@ -150,6 +150,9 @@ interface CatalogRepository {
     /** Providers enabled in Settings, in registry order. Disabled providers get no requests. */
     fun observeEnabledProviders(): Flow<List<ProviderInfo>>
 
+    /** Last known failure message per metadata source. Cleared when the source succeeds again. */
+    fun observeProviderHealth(): Flow<Map<String, String>>
+
     suspend fun home(forceRefresh: Boolean = false): Result<HomeContent>
 
     /**

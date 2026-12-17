@@ -8,6 +8,9 @@ import androidx.datastore.preferences.core.emptyPreferences
 import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.core.stringSetPreferencesKey
+import dev.teamoroll.android.core.diagnostics.DiagnosticCategory
+import dev.teamoroll.android.core.diagnostics.Diagnostics
+import dev.teamoroll.android.core.model.SeekInterval
 import dev.teamoroll.android.core.model.ThemeMode
 import dev.teamoroll.android.core.model.UserSettings
 import dev.teamoroll.android.domain.storage.SettingsRepository
@@ -36,11 +39,32 @@ class SettingsRepositoryImpl @Inject constructor(
         val CONNECTIONS_PER_DOWNLOAD = intPreferencesKey("connections_per_download")
         val SIMULTANEOUS_DOWNLOADS = intPreferencesKey("simultaneous_downloads")
         val ENABLED_METADATA_PROVIDERS = stringSetPreferencesKey("enabled_metadata_providers")
+        val SEEK_INTERVAL = stringPreferencesKey("seek_interval")
+        val DOUBLE_TAP_SEEK_ENABLED = booleanPreferencesKey("double_tap_seek_enabled")
+        val ENABLED_EXPERIMENTAL_PLAYBACK_PROVIDERS = stringSetPreferencesKey("enabled_experimental_playback_providers")
     }
 
     override val settings: Flow<UserSettings> = dataStore.data
         .catch { error ->
-            if (error is IOException) emit(emptyPreferences()) else throw error
+            if (error is IOException) {
+                Diagnostics.error(
+                    category = DiagnosticCategory.STORAGE,
+                    component = "SettingsRepositoryImpl",
+                    code = "DATASTORE_READ_FAILED",
+                    message = "Could not read saved settings. Default settings are used.",
+                    throwable = error,
+                )
+                emit(emptyPreferences())
+            } else {
+                Diagnostics.error(
+                    category = DiagnosticCategory.STORAGE,
+                    component = "SettingsRepositoryImpl",
+                    code = "DATASTORE_ERROR",
+                    message = "Settings could not be read.",
+                    throwable = error,
+                )
+                throw error
+            }
         }
         .map { prefs ->
             UserSettings(
@@ -61,6 +85,11 @@ class SettingsRepositoryImpl @Inject constructor(
                     ?: UserSettings.DEFAULT_SIMULTANEOUS_DOWNLOADS,
                 enabledMetadataProviders = prefs[Keys.ENABLED_METADATA_PROVIDERS]
                     ?: UserSettings.DEFAULT_METADATA_PROVIDERS,
+                seekInterval = prefs[Keys.SEEK_INTERVAL]?.let { stored ->
+                    runCatching { SeekInterval.valueOf(stored) }.getOrNull() ?: SeekInterval.TEN
+                } ?: SeekInterval.TEN,
+                doubleTapSeekEnabled = prefs[Keys.DOUBLE_TAP_SEEK_ENABLED] ?: true,
+                enabledExperimentalPlaybackProviders = prefs[Keys.ENABLED_EXPERIMENTAL_PLAYBACK_PROVIDERS] ?: emptySet(),
             )
         }
 
@@ -133,6 +162,23 @@ class SettingsRepositoryImpl @Inject constructor(
             val current = prefs[Keys.ENABLED_METADATA_PROVIDERS] ?: UserSettings.DEFAULT_METADATA_PROVIDERS
             val next = if (enabled) current + id else current - id
             prefs[Keys.ENABLED_METADATA_PROVIDERS] = next
+        }
+    }
+
+    override suspend fun setSeekInterval(interval: SeekInterval) {
+        dataStore.edit { it[Keys.SEEK_INTERVAL] = interval.name }
+    }
+
+    override suspend fun setDoubleTapSeekEnabled(enabled: Boolean) {
+        dataStore.edit { it[Keys.DOUBLE_TAP_SEEK_ENABLED] = enabled }
+    }
+
+    override suspend fun setExperimentalPlaybackProviderEnabled(providerId: String, enabled: Boolean) {
+        val id = providerId.trim().lowercase()
+        if (id.isEmpty()) return
+        dataStore.edit { prefs ->
+            val current = prefs[Keys.ENABLED_EXPERIMENTAL_PLAYBACK_PROVIDERS] ?: emptySet()
+            prefs[Keys.ENABLED_EXPERIMENTAL_PLAYBACK_PROVIDERS] = if (enabled) current + id else current - id
         }
     }
 }

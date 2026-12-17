@@ -29,6 +29,13 @@ class TeAmoDestinationsTest {
     }
 
     @Test
+    fun settingsSubRoutesAreStable() {
+        assertEquals("settings/sources", TeAmoDestinations.MANAGED_SOURCES)
+        assertEquals("settings/logs", TeAmoDestinations.DIAGNOSTICS)
+        assertEquals("settings/libraries", TeAmoDestinations.MANAGED_LIBRARIES)
+    }
+
+    @Test
     fun localPlayerRouteEncodesUriAndTitle() {
         val route = TeAmoDestinations.localPlayer("content://media/external/video/1", "My Clip & More")
         assertTrue(route.startsWith("player/local?uri="))

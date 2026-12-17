@@ -77,6 +77,18 @@ interface AnimeDao {
 
     @Query("DELETE FROM playback_sources WHERE animeId = :animeId AND episodeNumber = :episodeNumber AND kind = 'LOCAL_FILE'")
     suspend fun deleteLocalSources(animeId: Long, episodeNumber: Int)
+
+    /**
+     * Removes cached catalogue rows that the user has not saved, watched or
+     * downloaded. Library rows, progress, history and downloads stay.
+     */
+    @Query(
+        "DELETE FROM anime WHERE id NOT IN (SELECT animeId FROM watchlist) " +
+            "AND id NOT IN (SELECT animeId FROM watch_progress) " +
+            "AND id NOT IN (SELECT animeId FROM playback_history) " +
+            "AND id NOT IN (SELECT animeId FROM downloads)",
+    )
+    suspend fun deleteUnreferencedAnime(): Int
 }
 
 data class WatchlistRow(

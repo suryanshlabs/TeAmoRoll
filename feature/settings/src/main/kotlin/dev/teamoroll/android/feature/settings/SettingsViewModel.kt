@@ -1,21 +1,23 @@
 package dev.teamoroll.android.feature.settings
 
-import android.content.Context
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
-import coil.Coil
 import dagger.hilt.android.lifecycle.HiltViewModel
-import dagger.hilt.android.qualifiers.ApplicationContext
 import dev.teamoroll.android.core.common.Formatters
-import dev.teamoroll.android.core.common.IoDispatcher
+import dev.teamoroll.android.core.model.SeekInterval
 import dev.teamoroll.android.core.model.StorageLocation
 import dev.teamoroll.android.core.model.ThemeMode
 import dev.teamoroll.android.core.model.UserSettings
 import dev.teamoroll.android.domain.catalog.CatalogRepository
 import dev.teamoroll.android.domain.catalog.ProviderInfo
+import dev.teamoroll.android.domain.playback.AuthorizedPlaybackProviderRegistry
+import dev.teamoroll.android.domain.playback.ExperimentalPlaybackCatalog
+import dev.teamoroll.android.domain.storage.CacheCategory
+import dev.teamoroll.android.domain.storage.CacheCategoryUsage
+import dev.teamoroll.android.domain.storage.CacheRepository
+import dev.teamoroll.android.domain.storage.CacheRules
 import dev.teamoroll.android.domain.storage.SettingsRepository
 import dev.teamoroll.android.domain.storage.StorageDirectoryRepository
-import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -23,22 +25,59 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
-import java.io.File
 import javax.inject.Inject
+
+/** One Playback Sources row in Settings > Manage Sources (authorised providers only). */
+data class PlaybackSourceUi(
+    val id: String,
+    val name: String,
+    val integrationMethod: String,
+    val playbackMethods: List<String>,
+    val regionRestrictions: String,
+    val offlineDownloadAllowed: Boolean,
+    val audioSubtitleSupport: String,
+    val developerDocumentation: String,
+    val officialWebsite: String,
+)
+
+data class ExperimentalTestSourceUi(
+    val id: String,
+    val name: String,
+    val description: String,
+    val title: String,
+    val url: String,
+    val mimeType: String,
+    val formatLabel: String,
+    val enabled: Boolean,
+)
 
 data class SettingsUiState(
     val settings: UserSettings = UserSettings(),
     val location: StorageLocation = StorageLocation(),
     val freeSpaceBytes: Long = 0L,
+    /** All known metadata rows, including retired information-only rows. */
     val providers: List<ProviderInfo> = emptyList(),
     val enabledProviderIds: Set<String> = emptySet(),
+    val providerHealth: Map<String, String> = emptyMap(),
+    val playbackSources: List<PlaybackSourceUi> = emptyList(),
+    val experimentalPlaybackProviders: List<PlaybackSourceUi> = emptyList(),
+    val experimentalTestSources: List<ExperimentalTestSourceUi> = emptyList(),
+    val playbackProviderErrors: Map<String, String> = emptyMap(),
+    val cacheUsage: List<CacheCategoryUsage> = emptyList(),
+    val cacheBusy: CacheCategory? = null,
     val cacheMessage: String? = null,
     val message: String? = null,
-)
+) {
+    val catalogSources: List<ProviderInfo>
+        get() = providers.filter { it.available }
+
+    val informationSources: List<ProviderInfo>
+        get() = providers.filter { !it.available }
+}
 
 private data class SettingsExtras(
     val freeSpaceBytes: Long = 0L,
+    val cacheBusy: CacheCategory? = null,
     val cacheMessage: String? = null,
     val message: String? = null,
 )
@@ -48,18 +87,56 @@ class SettingsViewModel @Inject constructor(
     private val settingsRepository: SettingsRepository,
     private val storageDirectoryRepository: StorageDirectoryRepository,
     private val catalogRepository: CatalogRepository,
-    @ApplicationContext private val appContext: Context,
-    @IoDispatcher private val io: CoroutineDispatcher,
+    private val cacheRepository: CacheRepository,
+    private val playbackRegistry: AuthorizedPlaybackProviderRegistry,
 ) : ViewModel() {
 
+    private val playbackHealth = playbackRegistry.health
+
     private val extras = MutableStateFlow(SettingsExtras())
+    private val cacheUsage = MutableStateFlow<List<CacheCategoryUsage>>(emptyList())
     private val providers: List<ProviderInfo> = catalogRepository.providers()
+    private val playbackSources: List<PlaybackSourceUi> = playbackRegistry.providers()
+        .filter { !it.isExperimental }
+        .map { provider -> provider.toUi() }
+    private val experimentalPlaybackProviders: List<PlaybackSourceUi> = playbackRegistry.providers()
+        .filter { it.isExperimental }
+        .map { provider -> provider.toUi() }
+    private val testSources: List<ExperimentalTestSourceUi> = ExperimentalPlaybackCatalog.sources.map { source ->
+        ExperimentalTestSourceUi(
+            id = source.id,
+            name = source.name,
+            description = source.description,
+            title = source.title,
+            url = source.url,
+            mimeType = source.mimeType,
+            formatLabel = source.formatLabel,
+            enabled = false,
+        )
+    }
+
+    private fun dev.teamoroll.android.domain.playback.PlaybackProvider.toUi(): PlaybackSourceUi =
+        PlaybackSourceUi(
+            id = id,
+            name = name,
+            integrationMethod = integrationMethod,
+            playbackMethods = playbackMethods,
+            regionRestrictions = regionRestrictions,
+            offlineDownloadAllowed = offlineDownloadAllowed,
+            audioSubtitleSupport = audioSubtitleSupport,
+            developerDocumentation = developerDocumentation,
+            officialWebsite = officialWebsite,
+        )
 
     val state: StateFlow<SettingsUiState> = combine(
         settingsRepository.settings,
         storageDirectoryRepository.location,
         extras,
-    ) { settings, location, extra ->
+        catalogRepository.observeProviderHealth(),
+        combine(cacheUsage, playbackHealth) { usage, health -> usage to health },
+    ) { settings, location, extra, health, usageAndPlaybackHealth ->
+        val (usage, playbackErrors) = usageAndPlaybackHealth
+        val enabledExperimental = settings.enabledExperimentalPlaybackProviders
         SettingsUiState(
             settings = settings,
             location = location,
@@ -68,13 +145,32 @@ class SettingsViewModel @Inject constructor(
                 provider.copy(enabled = if (provider.available) provider.id in settings.enabledMetadataProviders else false)
             },
             enabledProviderIds = settings.enabledMetadataProviders,
+            providerHealth = health,
+            playbackSources = playbackSources,
+            experimentalPlaybackProviders = experimentalPlaybackProviders,
+            experimentalTestSources = testSources.map { source ->
+                source.copy(enabled = source.id in enabledExperimental)
+            },
+            playbackProviderErrors = playbackErrors,
+            cacheUsage = CacheRules.normalizeUsage(usage),
+            cacheBusy = extra.cacheBusy,
             cacheMessage = extra.cacheMessage,
             message = extra.message,
         )
-    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), SettingsUiState(providers = providers))
+    }.stateIn(
+        viewModelScope,
+        SharingStarted.WhileSubscribed(5_000),
+        SettingsUiState(
+            providers = providers,
+            playbackSources = playbackSources,
+            experimentalPlaybackProviders = experimentalPlaybackProviders,
+            experimentalTestSources = testSources,
+        ),
+    )
 
     init {
         refreshFreeSpace()
+        refreshCacheUsage()
     }
 
     fun setThemeMode(mode: ThemeMode) = launchSetting { settingsRepository.setThemeMode(mode) }
@@ -88,6 +184,10 @@ class SettingsViewModel @Inject constructor(
     fun setSimultaneousDownloads(count: Int) = launchSetting { settingsRepository.setSimultaneousDownloads(count) }
     fun setProviderEnabled(providerId: String, enabled: Boolean) =
         launchSetting { settingsRepository.setMetadataProviderEnabled(providerId, enabled) }
+    fun setSeekInterval(interval: SeekInterval) = launchSetting { settingsRepository.setSeekInterval(interval) }
+    fun setDoubleTapSeekEnabled(enabled: Boolean) = launchSetting { settingsRepository.setDoubleTapSeekEnabled(enabled) }
+    fun setExperimentalPlaybackEnabled(providerId: String, enabled: Boolean) =
+        launchSetting { settingsRepository.setExperimentalPlaybackProviderEnabled(providerId, enabled) }
 
     fun chooseDirectory(uri: String) {
         viewModelScope.launch {
@@ -119,30 +219,38 @@ class SettingsViewModel @Inject constructor(
         }
     }
 
-    fun clearTemporaryFiles() {
+    /** Clears one cache category after the UI confirmation dialog. */
+    fun clearCache(category: CacheCategory) {
+        if (extras.value.cacheBusy != null) return
+        extras.update { it.copy(cacheBusy = category, cacheMessage = null) }
         viewModelScope.launch {
-            val freed = withContext(io) {
-                var freedBytes = 0L
-                runCatching {
-                    val loader = Coil.imageLoader(appContext)
-                    loader.memoryCache?.clear()
-                    loader.diskCache?.clear()
-                }
-                val cacheDir = appContext.cacheDir
-                cacheDir.listFiles().orEmpty().forEach { file ->
-                    // Keep partial export files so active downloads are not broken.
-                    if (file.name != "export_tmp") {
-                        freedBytes += sizeOf(file)
-                        file.deleteRecursively()
+            cacheRepository.clear(category)
+                .onSuccess { result ->
+                    refreshCacheUsage()
+                    refreshFreeSpace()
+                    val freed = if (result.freedBytes > 0L) " (${Formatters.bytes(result.freedBytes)} freed)" else ""
+                    extras.update {
+                        it.copy(
+                            cacheBusy = null,
+                            cacheMessage = "${result.category.label} cleared$freed. ${result.category.keptNote}",
+                        )
                     }
                 }
-                freedBytes
-            }
-            refreshFreeSpace()
-            extras.update {
-                it.copy(cacheMessage = "Temporary files cleared (${Formatters.bytes(freed)}). Downloads and library data were not touched.")
-            }
+                .onFailure { error ->
+                    refreshCacheUsage()
+                    extras.update {
+                        it.copy(
+                            cacheBusy = null,
+                            cacheMessage = "Could not clear ${category.label.lowercase()}: ${error.message ?: "storage error"}. Try again.",
+                        )
+                    }
+                }
         }
+    }
+
+    fun refreshCache() {
+        refreshCacheUsage()
+        refreshFreeSpace()
     }
 
     fun dismissMessage() {
@@ -155,11 +263,20 @@ class SettingsViewModel @Inject constructor(
 
     private fun refreshFreeSpace() {
         viewModelScope.launch {
-            val free = storageDirectoryRepository.freeSpaceBytes()
+            val free = runCatching { storageDirectoryRepository.freeSpaceBytes() }.getOrDefault(0L)
             extras.update { it.copy(freeSpaceBytes = free) }
         }
     }
 
-    private fun sizeOf(file: File): Long =
-        if (file.isDirectory) file.listFiles().orEmpty().sumOf { sizeOf(it) } else file.length()
+    private fun refreshCacheUsage() {
+        viewModelScope.launch {
+            cacheRepository.usage()
+                .onSuccess { list -> cacheUsage.value = CacheRules.normalizeUsage(list) }
+                .onFailure { error ->
+                    extras.update {
+                        it.copy(cacheMessage = "Could not measure cache usage: ${error.message ?: "storage error"}.")
+                    }
+                }
+        }
+    }
 }

@@ -10,6 +10,8 @@ import androidx.media3.common.Tracks
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
 import dev.teamoroll.android.core.common.toUserMessage
+import dev.teamoroll.android.core.diagnostics.DiagnosticCategory
+import dev.teamoroll.android.core.diagnostics.Diagnostics
 import dev.teamoroll.android.core.media.AudioTrackOption
 import dev.teamoroll.android.core.media.PlaybackEngine
 import dev.teamoroll.android.core.media.TextTrackOption
@@ -80,6 +82,8 @@ data class PlayerUiState(
     val dataSaverActive: Boolean = false,
     val dataSaverMaxHeight: Int = 720,
     val autoplayNext: Boolean = true,
+    val seekIntervalMs: Long = 10_000L,
+    val doubleTapSeekEnabled: Boolean = true,
     val hasNext: Boolean = false,
     val hasPrevious: Boolean = false,
     val error: String? = null,
@@ -150,6 +154,14 @@ class PlayerViewModel @Inject constructor(
         }
 
         override fun onPlayerError(error: PlaybackException) {
+            val snapshot = _state.value
+            Diagnostics.error(
+                category = DiagnosticCategory.PLAYBACK,
+                component = "Media3/Player",
+                code = "PLAYER_ERROR_${error.errorCodeName}",
+                message = "Playback error ${error.errorCodeName} on ${snapshot.sourceTitle.ifBlank { "unknown source" }} for ${snapshot.animeTitle.ifBlank { "unknown title" }} episode ${snapshot.currentEpisode}",
+                throwable = error,
+            )
             _state.update {
                 it.copy(
                     error = playbackErrorMessage(error),
@@ -161,6 +173,17 @@ class PlayerViewModel @Inject constructor(
     }
 
     init {
+        // Follow user seek/double-tap settings so the player reacts immediately.
+        viewModelScope.launch {
+            settingsRepository.settings.collect { settings ->
+                _state.update {
+                    it.copy(
+                        seekIntervalMs = settings.seekIntervalMs,
+                        doubleTapSeekEnabled = settings.doubleTapSeekEnabled,
+                    )
+                }
+            }
+        }
         // Single managed player: the same ExoPlayer instance is reused for every episode.
         engine.player.addListener(playerListener)
         if (localUriArg != null) {
@@ -255,7 +278,20 @@ class PlayerViewModel @Inject constructor(
                     hasPrevious = sessionManager.previousEpisode(episodes, safeEpisode) != null,
                 )
             }
-            val plan = sessionManager.plan(resolved, safeEpisode)
+            val settings = settingsRepository.settings.first()
+            val plan = sessionManager.plan(
+                anime = resolved,
+                episodeNumber = safeEpisode,
+                enabledExperimentalProviderIds = settings.enabledExperimentalPlaybackProviders,
+            )
+            plan.providerErrors.forEach { (providerId, message) ->
+                Diagnostics.error(
+                    category = DiagnosticCategory.SOURCES,
+                    component = "PlaybackSessionManager",
+                    code = "PLAYBACK_PROVIDER_FAILED",
+                    message = "Playback provider $providerId failed: $message",
+                )
+            }
             val watchStates = runCatching {
                 libraryRepository.episodeWatchStates(
                     resolved.id,
@@ -287,7 +323,6 @@ class PlayerViewModel @Inject constructor(
                 }
                 return@launch
             }
-            val settings = settingsRepository.settings.first()
             val progress = libraryRepository.progressFor(resolved.id, safeEpisode)
             val startAt = sessionManager.resumePositionMs(progress, safeEpisode)
             _state.update { it.copy(loading = false) }
@@ -303,6 +338,12 @@ class PlayerViewModel @Inject constructor(
     ) {
         val uri = source.url
         if (uri.isNullOrBlank()) {
+            Diagnostics.error(
+                category = DiagnosticCategory.PLAYBACK,
+                component = "PlayerViewModel",
+                code = "PLAYBACK_SOURCE_EMPTY",
+                message = "Source ${source.id} from ${source.providerName} has no playable address for ${source.title}.",
+            )
             _state.update {
                 it.copy(
                     playable = false,
@@ -327,6 +368,8 @@ class PlayerViewModel @Inject constructor(
                 dataSaverActive = settings.dataSaverEnabled,
                 dataSaverMaxHeight = settings.dataSaverMaxHeight,
                 autoplayNext = settings.autoplayNext,
+                seekIntervalMs = settings.seekIntervalMs,
+                doubleTapSeekEnabled = settings.doubleTapSeekEnabled,
                 error = null,
                 unavailableMessage = null,
                 hasEnded = false,
@@ -340,14 +383,32 @@ class PlayerViewModel @Inject constructor(
                 selectedTextId = null,
             )
         }
-        engine.setSource(
-            uri = uri,
-            mimeType = source.mimeType,
-            mediaId = "${source.kind.name}:${snapshot.animeId}:${snapshot.currentEpisode}:${source.id}",
-            startPositionMs = startPositionMs.coerceAtLeast(0L),
-            playWhenReady = true,
-            maxVideoHeight = maxHeight,
-        )
+        runCatching {
+            engine.setSource(
+                uri = uri,
+                mimeType = source.mimeType,
+                mediaId = "${source.kind.name}:${snapshot.animeId}:${snapshot.currentEpisode}:${source.id}",
+                startPositionMs = startPositionMs.coerceAtLeast(0L),
+                playWhenReady = true,
+                maxVideoHeight = maxHeight,
+            )
+        }.onFailure { error ->
+            Diagnostics.error(
+                category = DiagnosticCategory.PLAYBACK,
+                component = "PlayerViewModel",
+                code = "PLAYBACK_PREPARE_FAILED",
+                message = "Could not prepare the media source from ${source.providerName}.",
+                throwable = error,
+            )
+            _state.update {
+                it.copy(
+                    playable = false,
+                    loading = false,
+                    isBuffering = false,
+                    error = "Could not open this source. Tap Retry or choose another source.",
+                )
+            }
+        }
         if (recordHistory && snapshot.animeId > 0L) {
             libraryRepository.recordPlayback(
                 animeId = snapshot.animeId,
@@ -670,6 +731,14 @@ class PlayerViewModel @Inject constructor(
                         positionMs = position,
                         durationMs = duration,
                         completed = finished,
+                    )
+                }.onFailure { error ->
+                    Diagnostics.error(
+                        category = DiagnosticCategory.STORAGE,
+                        component = "PlayerViewModel",
+                        code = "PROGRESS_SAVE_FAILED",
+                        message = "Could not save watch progress.",
+                        throwable = error,
                     )
                 }
             }

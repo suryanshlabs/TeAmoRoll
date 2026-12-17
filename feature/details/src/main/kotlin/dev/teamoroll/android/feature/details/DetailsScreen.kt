@@ -74,7 +74,10 @@ import dev.teamoroll.android.core.model.EpisodeWatchState
 import dev.teamoroll.android.core.model.LibraryStatus
 import dev.teamoroll.android.core.model.PlaybackSelection
 import dev.teamoroll.android.core.model.PlaybackSource
+import dev.teamoroll.android.core.model.ExternalLink
 import dev.teamoroll.android.domain.playback.ExternalLinkValidator
+import dev.teamoroll.android.domain.playback.WatchOption
+import dev.teamoroll.android.domain.playback.WatchSourceKind
 
 @Composable
 fun DetailsRoute(
@@ -238,30 +241,27 @@ fun DetailsScreen(
             }
         }
 
-        state.plan?.let { plan ->
-            if (plan.externalLinks.isNotEmpty()) {
-                item(key = "official-header") {
-                    SectionHeader(
-                        title = "Watch officially",
-                        subtitle = "Opens the official provider app or website. TeAmoRoll does not stream or download from it.",
-                        modifier = Modifier.padding(top = TeAmoSpacing.lg),
-                    )
-                }
-                item(key = "official-links") {
-                    FlowRow(
-                        modifier = Modifier.padding(horizontal = TeAmoSpacing.screenHorizontal),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        verticalArrangement = Arrangement.spacedBy(4.dp),
-                    ) {
-                        plan.externalLinks.forEach { link ->
-                            OutlinedButton(onClick = { onOpenExternal(link.url) }) {
-                                Icon(Icons.Outlined.OpenInNew, contentDescription = null, modifier = Modifier.size(16.dp))
-                                Spacer(Modifier.width(6.dp))
-                                Text(link.site, maxLines = 1)
-                            }
-                        }
-                    }
-                }
+        item(key = "watch-header") {
+            SectionHeader(
+                title = "Where to Watch",
+                subtitle = "Only verified and authorised options are shown. TeAmoRoll never invents providers or playback links.",
+                modifier = Modifier.padding(top = TeAmoSpacing.lg),
+            )
+        }
+        val watch = state.whereToWatch
+        if (watch == null || watch.options.isEmpty()) {
+            item(key = "watch-empty") {
+                Text(
+                    text = watch?.unavailableMessage
+                        ?: "No verified watch option is listed for this title. Link a local video file below.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(horizontal = TeAmoSpacing.screenHorizontal),
+                )
+            }
+        } else {
+            items(watch.options, key = { "watch-${it.kind}-${it.name}-${it.url.orEmpty()}" }) { option ->
+                WhereToWatchRow(option = option, onOpenExternal = onOpenExternal)
             }
         }
 
@@ -770,6 +770,47 @@ private fun RelationRow(relation: AnimeRelation, onClick: () -> Unit) {
                 )
             }
         }
+    }
+}
+
+@Composable
+private fun WhereToWatchRow(option: WatchOption, onOpenExternal: (String) -> Unit) {
+    val pill = when (option.kind) {
+        WatchSourceKind.AUTHORIZED_IN_APP -> "Authorised"
+        WatchSourceKind.LOCAL_OR_DOWNLOAD -> "On device"
+        WatchSourceKind.OFFICIAL_EXTERNAL -> "Official link"
+    }
+    Column(
+        modifier = Modifier.fillMaxWidth().padding(horizontal = TeAmoSpacing.screenHorizontal, vertical = 5.dp),
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            MetaPill(pill)
+            Spacer(Modifier.width(8.dp))
+            Text(
+                text = option.name,
+                style = MaterialTheme.typography.titleSmall,
+                modifier = Modifier.weight(1f),
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            val linkUrl = option.url
+            when {
+                option.kind == WatchSourceKind.LOCAL_OR_DOWNLOAD -> MetaPill("Ready")
+                option.kind == WatchSourceKind.AUTHORIZED_IN_APP -> MetaPill("Available")
+                linkUrl != null -> OutlinedButton(onClick = { onOpenExternal(linkUrl) }) {
+                    Icon(Icons.Outlined.OpenInNew, contentDescription = null, modifier = Modifier.size(16.dp))
+                    Spacer(Modifier.width(6.dp))
+                    Text("Open", maxLines = 1)
+                }
+                else -> Unit
+            }
+        }
+        Text(
+            text = option.detail,
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.padding(top = 2.dp),
+        )
     }
 }
 
