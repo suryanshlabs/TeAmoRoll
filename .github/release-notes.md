@@ -7,12 +7,11 @@ This is a pre-release/beta build. Real-device validation is still pending.
 
 ### APK files
 
-- `TeAMoRoll-debug.apk` — signed with the Android debug key. Use this for testing.
-- `TeAMoRoll-release-unsigned.apk` — release build, unsigned because no release keystore is configured.
-- `TeAMoRoll-checksums.txt` — SHA-256 hashes of both APKs.
-- `TeAmoRoll-*` files are copies with the brand spelling. The APK contents are the same.
+- `TeAmoRoll-debug.apk` — signed with the Android debug key. Use this for testing.
+- `TeAmoRoll-release-unsigned.apk` — release build, unsigned because no release keystore is configured.
+- `TeAmoRoll-checksums.txt` — SHA-256 hashes of both APKs.
 
-A signed `TeAMoRoll-release.apk` is not provided because no release keystore is configured.
+A signed `TeAmoRoll-release.apk` is not provided because no release keystore is configured.
 
 ### Added
 

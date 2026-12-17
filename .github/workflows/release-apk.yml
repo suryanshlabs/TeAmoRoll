@@ -41,14 +41,11 @@ jobs:
         run: |
           set -euo pipefail
           mkdir -p release-assets
-          cp app/build/outputs/apk/debug/app-debug.apk release-assets/TeAMoRoll-debug.apk
-          cp app/build/outputs/apk/release/app-release-unsigned.apk release-assets/TeAMoRoll-release-unsigned.apk
-          cp release-assets/TeAMoRoll-debug.apk release-assets/TeAmoRoll-debug.apk
-          cp release-assets/TeAMoRoll-release-unsigned.apk release-assets/TeAmoRoll-release-unsigned.apk
+          cp app/build/outputs/apk/debug/app-debug.apk release-assets/TeAmoRoll-debug.apk
+          cp app/build/outputs/apk/release/app-release-unsigned.apk release-assets/TeAmoRoll-release-unsigned.apk
           cd release-assets
-          sha256sum TeAMoRoll-debug.apk TeAMoRoll-release-unsigned.apk > TeAMoRoll-checksums.txt
           sha256sum TeAmoRoll-debug.apk TeAmoRoll-release-unsigned.apk > TeAmoRoll-checksums.txt
-          cat TeAMoRoll-checksums.txt
+          cat TeAmoRoll-checksums.txt
 
       - name: Upload APKs to GitHub Release
         uses: softprops/action-gh-release@v2
@@ -58,10 +55,8 @@ jobs:
           body_path: .github/release-notes.md
           prerelease: true
           make_latest: false
+          overwrite_files: true
           files: |
-            release-assets/TeAMoRoll-debug.apk
-            release-assets/TeAMoRoll-release-unsigned.apk
-            release-assets/TeAMoRoll-checksums.txt
             release-assets/TeAmoRoll-debug.apk
             release-assets/TeAmoRoll-release-unsigned.apk
             release-assets/TeAmoRoll-checksums.txt
