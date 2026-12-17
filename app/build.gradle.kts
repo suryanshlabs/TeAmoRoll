@@ -98,12 +98,14 @@ dependencies {
     implementation(project(":domain:library"))
     implementation(project(":domain:playback"))
     implementation(project(":domain:downloads"))
+    implementation(project(":domain:extension"))
     implementation(project(":domain:storage"))
 
     implementation(project(":data:catalog"))
     implementation(project(":data:library"))
     implementation(project(":data:playback"))
     implementation(project(":data:downloads"))
+    implementation(project(":data:extension"))
     implementation(project(":data:storage"))
 
     implementation(project(":feature:home"))
