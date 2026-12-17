@@ -20,6 +20,16 @@ object ExtensionPackageParser {
 
     val SUPPORTED_LIB_VERSIONS = listOf(1.4, 1.6)
 
+    /**
+     * Android Bundle.getFloat() returns a Float, and Float 1.6 widened to
+     * Double becomes 1.600000023841858. Snap values close to a supported
+     * version so a real extension is not rejected by floating point noise.
+     */
+    internal fun normalizeLibVersion(raw: Double?): Double? {
+        if (raw == null || !raw.isFinite()) return null
+        return SUPPORTED_LIB_VERSIONS.firstOrNull { kotlin.math.abs(it - raw) < 0.001 }
+    }
+
     fun parse(
         packageName: String,
         versionName: String?,
@@ -32,8 +42,8 @@ object ExtensionPackageParser {
         val sourceClasses = sourceClassesRaw.split(";").map { it.trim() }.filter { it.isNotBlank() }
         if (sourceClasses.isEmpty()) return null
         val libVersion = when (val raw = metaData[META_EXTENSION_LIB]) {
-            is Number -> raw.toDouble()
-            else -> safeVersionName.substringBeforeLast('.').toDoubleOrNull()
+            is Number -> normalizeLibVersion(raw.toDouble())
+            else -> normalizeLibVersion(safeVersionName.substringBeforeLast('.').toDoubleOrNull())
         }
         if (libVersion == null || libVersion !in SUPPORTED_LIB_VERSIONS) return null
         return ExtensionPackage(

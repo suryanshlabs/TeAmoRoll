@@ -141,6 +141,43 @@ To test the Media3 pipeline without unlicensed anime content, two public test as
 
 These test streams are for player-pipeline testing only. They are not metadata providers and are not evidence that any anime provider works. Their code is isolated so the whole experimental catalog can be removed easily.
 
+## Fourth pass (2026-12-17): selected GitHub API experiment
+
+### Selection
+
+`cedya77/anime-offline-database` is the only GitHub-hosted candidate with a
+real documented API path and a licence that allows use with attribution:
+
+- Repository: https://github.com/cedya77/anime-offline-database
+- Licence: ODbL v1.0 + Database Contents License v1.0 (attribution to the
+  project and manami-project; share-alike for redistributed databases).
+- API: GitHub REST API `GET https://api.github.com/repos/cedya77/anime-offline-database/releases/latest`
+  (documented at https://docs.github.com/en/rest/releases/releases).
+- Asset: `anime-offline-database-minified.json` from the latest release.
+  Checked on 2026-12-17: release `2026-50`, published 2026-12-13,
+  61,585,427 bytes; the asset URL returned HTTP 302 to the release CDN.
+- Data shape: JSON object with `license`, `lastUpdate` and a `data` array of
+  anime records (title, synonyms, type, episodes, status, animeSeason,
+  picture/thumbnail, duration, score, studios, tags, sources).
+- Limits: unauthenticated GitHub REST is 60 requests/hour. The app throttles
+  GitHub calls to one per second and embeds no token.
+- Classification: **metadata provider only** (catalogue metadata). It has no
+  streaming or playback links, so it is not labelled as an anime streaming
+  source and is not placed in the playback registry.
+
+### Architecture of the integrated experiment
+
+- Native metadata adapter in `data:catalog/GitHubAnimeDatabaseProvider.kt`
+  behind the existing `AnimeMetadataProvider` interface. It is not an extension
+  APK and not wrapped as a fake extension.
+- OFF by default; enabled per user in Settings → Manage sources. When off, the
+  registry excludes it and no request is made. If turned off during a search,
+  the late result is dropped.
+- Parses the release response, downloads and streams the database asset into a
+  compact in-memory index (24-hour cache), and provides search, local
+  pagination, details, home and genres with clear rate-limit/network errors.
+- No scraper, HTML parser, WebView extraction, CAPTCHA bypass or DRM logic.
+
 ### Outcome of the third pass
 
 - Metadata registry unchanged: **Tenrai** and **Kitsu** only.

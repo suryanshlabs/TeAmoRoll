@@ -6,6 +6,7 @@ import dagger.Module
 import dagger.Provides
 import dagger.hilt.InstallIn
 import dagger.hilt.components.SingletonComponent
+import dev.teamoroll.android.core.network.GitHubApi
 import dev.teamoroll.android.core.network.KitsuApi
 import dev.teamoroll.android.core.network.TenraiApi
 import dev.teamoroll.android.domain.catalog.AnimeMetadataProviderRegistry
@@ -34,16 +35,23 @@ abstract class CatalogModule {
         fun provideKitsuProvider(api: KitsuApi, gson: Gson): KitsuProvider =
             KitsuProvider(api = api, gson = gson)
 
+        @Provides
+        @Singleton
+        fun provideGitHubProvider(api: GitHubApi, gson: Gson): GitHubAnimeDatabaseProvider =
+            GitHubAnimeDatabaseProvider(api = api, gson = gson)
+
         /**
          * Metadata registry only. Competing tracker apps are intentionally absent
          * because their terms prohibit them. Jikan is not registered because the
-         * public API was discontinued.
+         * public API was discontinued. The GitHub database provider is experimental
+         * and off by default (defaultEnabled = false).
          */
         @Provides
         @Singleton
         fun provideMetadataProviderRegistry(
             tenrai: TenraiProvider,
             kitsu: KitsuProvider,
-        ): AnimeMetadataProviderRegistry = AnimeMetadataProviderRegistry(listOf(tenrai, kitsu))
+            github: GitHubAnimeDatabaseProvider,
+        ): AnimeMetadataProviderRegistry = AnimeMetadataProviderRegistry(listOf(tenrai, kitsu, github))
     }
 }

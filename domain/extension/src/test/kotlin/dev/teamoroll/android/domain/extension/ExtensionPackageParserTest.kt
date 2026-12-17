@@ -61,6 +61,24 @@ class ExtensionPackageParserTest {
     }
 
     @Test
+    fun `parses metadata extracted from the built upstream-compatible test extension`() {
+        val result = ExtensionPackageParser.parse(
+            packageName = "dev.teamoroll.testextension",
+            versionName = "1.6.0",
+            versionCode = 1,
+            metaData = meta(
+                "tachiyomix.name" to "TeAmoRoll Test Extension",
+                "tachiyomix.extensionLib" to 1.6f,
+                "tachiyomi.extension.class" to "dev.teamoroll.testextension.TestSource",
+            ),
+        )
+        assertNotNull(result)
+        assertEquals("dev.teamoroll.testextension", result!!.packageName)
+        assertEquals(listOf("dev.teamoroll.testextension.TestSource"), result.sourceClassNames)
+        assertEquals(1.6, result.libVersion)
+    }
+
+    @Test
     fun `parses lib version from version name when meta data missing`() {
         val result = ExtensionPackageParser.parse(
             packageName = "dev.example:ext",

@@ -205,7 +205,14 @@ class CatalogRepositoryImpl @Inject constructor(
                     }
                 }.awaitAll()
             }
-            val merged = CatalogAggregator.merge(outcomes, safePage)
+            // If the user turns a provider off while a request is running, ignore
+            // that provider's late result instead of showing results from a disabled source.
+            val stillEnabled = settingsRepository.settings.first().enabledMetadataProviders
+            val activeOutcomes = outcomes.filter { it.provider.id in stillEnabled }
+            if (activeOutcomes.isEmpty()) {
+                throw MetadataException("No metadata library is enabled. Open Settings > Manage sources.")
+            }
+            val merged = CatalogAggregator.merge(activeOutcomes, safePage)
             recordHealth(merged.succeededProviderIds, merged.failedProviders)
             if (merged.succeededProviderIds.isEmpty()) {
                 if (safePage == 1) {

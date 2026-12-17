@@ -6,6 +6,7 @@ plugins {
 android { namespace = "dev.teamoroll.android.data.extension" }
 dependencies {
     implementation(project(":core:datastore"))
+    implementation(project(":core:diagnostics"))
     implementation(project(":domain:extension"))
     implementation(libs.androidx.datastore.preferences)
     implementation(libs.gson)
@@ -13,4 +14,5 @@ dependencies {
     ksp(libs.hilt.compiler)
     implementation(libs.kotlinx.coroutines.android)
     implementation(libs.androidx.core.ktx)
+    testImplementation(libs.junit)
 }

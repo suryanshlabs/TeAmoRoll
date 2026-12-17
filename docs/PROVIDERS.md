@@ -25,6 +25,16 @@ Metadata catalogues and streaming/playback providers are separate registries:
 - Terms caveat: Kitsu permits personal non-commercial use and says API use is subject to separate terms available on request. The Manage libraries screen shows this note; users can disable Kitsu and use Tenrai alone. Do not add write calls, account features, or commercial use without permission.
 - Format and year filters are applied locally after the Kitsu page is fetched because Kitsu's search endpoint does not accept all of those filters.
 
+## Metadata: GitHub Anime Database (experimental, off by default)
+
+- Repository: https://github.com/cedya77/anime-offline-database (ODbL v1.0 + DbCL v1.0).
+- Documented API: GitHub REST API `GET https://api.github.com/repos/cedya77/anime-offline-database/releases/latest` (public, unauthenticated, 60 requests/hour). No GitHub token is embedded.
+- Asset: `anime-offline-database-minified.json` from the latest release (verified release `2026-50`, 2026-12-13, 61,585,427 bytes; asset URL returns HTTP 302 to the release asset CDN).
+- Implementation: native metadata adapter in `data:catalog/GitHubAnimeDatabaseProvider.kt` behind `AnimeMetadataProvider` (not an APK extension). It is **metadata only**: no streaming or playback links.
+- Behaviour: OFF by default (`defaultEnabled = false`). Disabled means zero requests. When ON, it loads the latest release and parses the JSON with a streaming reader into a compact in-memory index cached for 24 hours; pagination is local; 403/429 with `X-RateLimit-Remaining: 0`, 503 and network errors show clear messages.
+- Attribution and licence link are shown in Manage Sources. Because the database is a 61 MB static asset, this is labelled experimental for low-memory devices.
+- Source: [docs/GITHUB_PROVIDER_RESEARCH.md](GITHUB_PROVIDER_RESEARCH.md).
+
 ## AniList (disabled and removed)
 
 AniList GraphQL is not registered. Its current terms prohibit use in competing non-complementary anime list/tracker applications, and TeAmoRoll includes watchlist and tracking features. The DTOs, Retrofit/GraphQL API, provider, tests, and dependency wiring were removed. Do not re-add it unless written permission for this app is obtained.

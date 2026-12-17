@@ -59,11 +59,23 @@ No device or emulator was available in the build environment (no KVM), so the fo
 23. Trigger an uncaught exception in a debug build (or simulate by failing a provider) and reopen the app: prior diagnostic entries are still present. Confirm the app does not crash when the diagnostics file cannot be written.
 24. Confirm clear cache (image, temporary, metadata) never deletes exported downloads, managed offline downloads, Library rows or watch progress.
 
+## Extension and GitHub provider tests added
+
+| Module | Test | Covers |
+|---|---|---|
+| `domain:extension` | `PackageDeduplicatorTest` | Package name + repository + signing identity deduplication, conflicting repository/signing rejection, untrusted signer rejection, integrity conflict, invalid package |
+| `domain:extension` | `InstallPlannerTest` | Category selection, installed skip, shared package once across categories, preview unique package count, failure release/retry, cancellation, conflict exclusion |
+| `domain:extension` | `SourceCategoryResolverTest` | Declared categories, verified overrides, unknown/unclassified IDs never guessed from names, blank IDs |
+| `data:extension` | `ExtensionDataCodecTest` | Explicit JSON round trips, missing fields, unknown enum fallback, malformed top-level corruption error, blank values |
+| `data:catalog` | `GitHubAnimeDatabaseProviderTest` | GitHub release JSON parsing, streaming database parsing/stable IDs, OFF-by-default no requests, enabled load/search/filter/pagination/details, missing asset error |
+
 ## Latest local verification (2026-12-17, version 1.3.0 / versionCode 4)
 
-- `gradle --no-daemon test :app:assembleDebug`: **BUILD SUCCESSFUL**. 144 distinct test cases across 19 test classes; 191 test executions in 26 XML files (debug and release variants where both ran); 0 failures, 0 errors, 0 skipped.
-- `gradle --no-daemon :core:model:test :core:navigation:test :app:assembleRelease`: **BUILD SUCCESSFUL**. Release APK is unsigned because no `TEAMO_*` signing secrets are configured.
-- `gradle --no-daemon :app:lintDebug`: **BUILD SUCCESSFUL** with 0 errors and 77 warnings (mostly newer-dependency/newer-Android-version notices); HTML report at `app/build/reports/lint-results-debug.html`.
-- `aapt2 dump badging`: package `dev.teamoroll.android`, versionName `1.3.0`, versionCode `4`, label `TeAmoRoll`, adaptive launcher icon present.
-- `apksigner verify`: debug APK verifies with the debug key; release APK correctly reports unsigned (`DOES NOT VERIFY: Missing META-INF/MANIFEST.MF`).
+- `gradle --no-daemon test :app:assembleDebug`: **BUILD SUCCESSFUL**. 240 test executions in 34 XML files across 25 test classes; 0 failures, 0 errors, 0 skipped. Debug APK: `app/build/outputs/apk/debug/app-debug.apk` (26,552,209 bytes, SHA-256 `3ea18306f6e3d66ce83598db0f64d79d4d7fe510e1e2172d5988d59a14087470`), copy in `artifacts/TeAmoRoll-1.3.0-stability-debug.apk`.
+- `gradle --no-daemon :app:assembleRelease`: **BUILD SUCCESSFUL** with an unsigned release APK (`app-release-unsigned.apk`, 4,493,265 bytes) because no `TEAMO_*` secrets are set. An earlier release package attempt after an out-of-memory daemon kill left a partial APK; deleting the partial output and re-running fixed it.
+- Package identity remains `dev.teamoroll.android` (existing value; not renamed), versionName `1.3.0`, versionCode `4`.
+- `gradle --no-daemon :app:lintDebug`: **BUILD SUCCESSFUL** on retry (2m 15s); HTML report at `app/build/reports/lint-results-debug.html` with no lint errors. The first attempt hit the 200-second command limit.
+- Real-device testing was not possible (no device/emulator/KVM). Compose layout, Manage Sources extension section, provider toggle and GitHub download were not device-tested.
+- GitHub endpoint checks only (build environment): release `2026-50` metadata and asset URL reachable; no live in-app download test was run on a device. Expansion of the 61 MB asset in the app was not measured on a 3 GB device.
+- Mihon upstream `:source-api:assembleDebug` succeeded when run alone with JDK 21 and Gradle 9.8.2 (`-Xmx3g`, 1m 40s). The first attempt failed from memory pressure while running at the same time as the TeAmoRoll build. No real extension APK was loaded or run on a device; see `docs/MIHON_UPSTREAM.md`.
 - Endpoint checks (not playback tests): both public experimental test stream URLs returned HTTP 200. Real-device playback and UI checks remain outstanding.
