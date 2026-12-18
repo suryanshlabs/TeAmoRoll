@@ -28,6 +28,31 @@ object TeAmoDestinations {
     // Feature routes
     const val SEARCH_ROUTE = "discover/search?query={query}"
     const val DISCOVER_CATEGORY_ROUTE = "discover/category/{category}"
+
+    // Discover category ids. One source of truth for the Discover tiles and the NavHost graph.
+    const val CATEGORY_WATCH = "watch"
+    const val CATEGORY_READ = "read"
+    const val CATEGORY_MANGA = "manga"
+    const val CATEGORY_MANHWA = "manhwa"
+    const val CATEGORY_MANHUA = "manhua"
+    const val CATEGORY_WEBTOON = "webtoon"
+    const val CATEGORY_COMICS = "comics"
+    const val CATEGORY_LIGHT_NOVEL = "light-novel"
+    const val CATEGORY_WEB = "web"
+    const val CATEGORY_LIVE_TV = "live-tv"
+
+    val CATEGORY_IDS: List<String> = listOf(
+        CATEGORY_WATCH,
+        CATEGORY_READ,
+        CATEGORY_MANGA,
+        CATEGORY_MANHWA,
+        CATEGORY_MANHUA,
+        CATEGORY_WEBTOON,
+        CATEGORY_COMICS,
+        CATEGORY_LIGHT_NOVEL,
+        CATEGORY_WEB,
+        CATEGORY_LIVE_TV,
+    )
     const val DETAILS_ROUTE = "anime/{animeId}"
     const val PLAYER_ROUTE = "player/{animeId}/{episode}"
     const val LOCAL_PLAYER_ROUTE = "player/local?uri={uri}&title={title}"
@@ -64,6 +89,10 @@ object TeAmoDestinations {
         if (query.isNullOrBlank()) DISCOVER else "discover/search?query=${encode(query)}"
 
     fun discoverCategory(category: String): String = "discover/category/${encode(category)}"
+
+    /** Concrete NavHost route for a Discover category id. */
+    fun categoryRoute(categoryId: String): String =
+        DISCOVER_CATEGORY_ROUTE.replace("{" + ARG_CATEGORY + "}", encode(categoryId))
 
     fun details(animeId: Long): String = "anime/$animeId"
 

@@ -404,7 +404,7 @@ fun SettingsScreen(
                     BrandLogo(size = 48.dp)
                     Spacer(Modifier.width(12.dp))
                     Column(modifier = Modifier.weight(1f)) {
-                        Text("TeAmoRoll 1.3.1", style = MaterialTheme.typography.titleSmall)
+                        Text("TeAmoRoll 1.4.0-ext.1", style = MaterialTheme.typography.titleSmall)
                         Text(
                             text = "Anime discovery. One personal library. Personal project. No accounts, no ads, no analytics.",
                             style = MaterialTheme.typography.bodySmall,

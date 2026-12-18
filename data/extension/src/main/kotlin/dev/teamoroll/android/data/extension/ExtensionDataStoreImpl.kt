@@ -6,7 +6,6 @@ import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.emptyPreferences
 import androidx.datastore.preferences.core.stringPreferencesKey
-import dev.teamoroll.android.core.common.Formatters
 import dev.teamoroll.android.core.diagnostics.DiagnosticCategory
 import dev.teamoroll.android.core.diagnostics.Diagnostics
 import dev.teamoroll.android.domain.extension.ExtensionDataStore
@@ -41,7 +40,7 @@ class ExtensionDataStoreImpl @Inject constructor(
 
     // Read preferences with error handling; on failure emit empty and log diagnostics
     private val rawData: Flow<Preferences>
-        get = dataStore.data catch { error ->
+        get() = dataStore.data.catch { error ->
             Diagnostics.error(
                 category = DiagnosticCategory.STORAGE,
                 component = "ExtensionDataStoreImpl",
@@ -121,14 +120,43 @@ class ExtensionDataStoreImpl @Inject constructor(
         }
     }
 
-    /** Fetch repositories from a remote repo URL. Supports V2 index format (index.pb / index.min.json). */
+    /**
+     * Fetch repositories from a remote repo URL. Gunzips first, then sniffs the
+     * format. When the repo.json object names `indexV2`, that URL is fetched.
+     */
     override suspend fun fetchRepositoriesFromUrl(repoUrl: String): Result<List<ExtensionRepository>> {
         return runCatching {
-            val json = fetchJsonFromUrl(repoUrl)
-            val repositories = codec.decodeRepositories(json)
+            val raw = fetchBytesFromUrl(repoUrl)
+                ?: error("Could not fetch extension repository data.")
+            var repositories = codec.decodeRepositoriesFromBytes(raw)
+            val indexV2 = findIndexV2Url(raw)
+            if (repositories.isEmpty() && indexV2 != null) {
+                val rawV2 = fetchBytesFromUrl(indexV2)
+                    ?: error("Could not fetch extension indexV2 data.")
+                repositories = codec.decodeRepositoriesFromBytes(rawV2)
+            }
+            if (repositories.isEmpty()) {
+                Diagnostics.error(
+                    category = DiagnosticCategory.STORAGE,
+                    component = "ExtensionDataStoreImpl",
+                    code = "EXTENSION_INDEX_EMPTY",
+                    message = "Extension repository returned no usable entries for $repoUrl",
+                )
+            }
+            // Replace old repositories in one transaction (delete-then-insert).
             saveRepositories(repositories)
             repositories
         }
+    }
+
+    /** Extract `indexV2` from a repo.json object, if present. */
+    private fun findIndexV2Url(raw: ByteArray): String? {
+        val text = runCatching { String(raw, Charsets.UTF_8) }.getOrNull() ?: return null
+        if (!text.trimStart().startsWith("{")) return null
+        return runCatching {
+            val obj = com.google.gson.JsonParser.parseString(text).asJsonObject
+            obj.get("indexV2")?.takeIf { it.isJsonPrimitive }?.asString?.trim()?.takeIf { it.isNotEmpty() }
+        }.getOrNull()
     }
 
     /** Upsert a package into the installed packages list. */
@@ -139,8 +167,7 @@ class ExtensionDataStoreImpl @Inject constructor(
                 val existingList: List<ExtensionPackage> = decode(
                     "installed packages",
                     prefs[Keys.INSTALLED_PACKAGES],
-                    { codec.decodePackages(it) } ?: emptyList()
-                )
+                ) { codec.decodePackages(it) }
                 // Remove existing package with same packageName
                 val filtered = existingList.filter { it.packageName != pkg.packageName }
                 // Add new package
@@ -158,8 +185,7 @@ class ExtensionDataStoreImpl @Inject constructor(
                 val existingList: List<ExtensionPackage> = decode(
                     "installed packages",
                     prefs[Keys.INSTALLED_PACKAGES],
-                    { codec.decodePackages(it) } ?: emptyList()
-                )
+                ) { codec.decodePackages(it) }
                 // Remove package
                 val filtered = existingList.filter { it.packageName != packageName }
                 prefs[Keys.INSTALLED_PACKAGES] = codec.encodePackages(filtered)
@@ -167,10 +193,10 @@ class ExtensionDataStoreImpl @Inject constructor(
         }
     }
 
-    /** Fetch JSON content from a URL with gzip support. */
-    private suspend fun fetchJsonFromUrl(url: String): String {
+    /** Fetch raw bytes from a URL. Gzip detection happens on the bytes. */
+    private suspend fun fetchBytesFromUrl(url: String): ByteArray? {
         return try {
-            java.net.URL(url).openStream().bufferedReader().use { reader -> reader.readText() }
+            java.net.URL(url).openStream().use { stream -> stream.readBytes() }
         } catch (e: Exception) {
             Diagnostics.error(
                 category = DiagnosticCategory.STORAGE,
@@ -179,7 +205,7 @@ class ExtensionDataStoreImpl @Inject constructor(
                 message = "Failed to fetch extension data from $url",
                 throwable = e,
             )
-            ""
+            null
         }
     }
 }
