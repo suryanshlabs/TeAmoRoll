@@ -30,13 +30,16 @@ import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
 import dev.teamoroll.android.core.navigation.TeAmoDestinations
 import dev.teamoroll.android.feature.details.DetailsRoute
+import dev.teamoroll.android.feature.discover.CategorySourcesRoute
 import dev.teamoroll.android.feature.discover.DiscoverRoute
+import dev.teamoroll.android.feature.discover.SourceBrowseRoute
 import dev.teamoroll.android.feature.downloads.DownloadsRoute
 import dev.teamoroll.android.feature.library.LibraryRoute
 import dev.teamoroll.android.feature.more.MoreRoute
 import dev.teamoroll.android.feature.player.PlayerRoute
 import dev.teamoroll.android.feature.home.HomeRoute
 import dev.teamoroll.android.feature.settings.DiagnosticsRoute
+import dev.teamoroll.android.feature.settings.ExtensionsRoute
 import dev.teamoroll.android.feature.settings.LibrariesRoute
 import dev.teamoroll.android.feature.settings.ManageSourcesRoute
 import dev.teamoroll.android.feature.settings.OpenSourceLicensesRoute
@@ -116,85 +119,32 @@ fun TeAmoApp() {
                 )
             }
 
-            // Category routes under discover
-            composable(route = TeAmoDestinations.DISCOVER_CATEGORY_ROUTE.replace("{category}", "watch")) {
-                DiscoverRoute(
-                    onSearchQuery = { navController.navigate(TeAmoDestinations.discoverSearch(it)) },
-                    onCategoryClick = { category -> navController.navigate(TeAmoDestinations.discoverCategory(category)) },
-                    onAnimeClick = { animeId -> navController.navigate(TeAmoDestinations.details(animeId)) },
-                    onSearchAll = { query -> navController.navigate(TeAmoDestinations.discoverSearch(query)) },
-                )
+            // Category routes under discover. Built from the same list the Discover tiles use.
+            TeAmoDestinations.CATEGORY_IDS.forEach { categoryId ->
+                composable(route = TeAmoDestinations.categoryRoute(categoryId)) {
+                    CategorySourcesRoute(
+                        onBack = { navController.popBackStack() },
+                        onOpenSource = { sourceId, category ->
+                            navController.navigate(TeAmoDestinations.sourceBrowse(sourceId, category))
+                        },
+                        onOpenExtensions = { navController.navigate(TeAmoDestinations.EXTENSIONS) },
+                    )
+                }
             }
-            composable(route = TeAmoDestinations.DISCOVER_CATEGORY_ROUTE.replace("{category}", "read")) {
-                DiscoverRoute(
-                    onSearchQuery = { navController.navigate(TeAmoDestinations.discoverSearch(it)) },
-                    onCategoryClick = { category -> navController.navigate(TeAmoDestinations.discoverCategory(category)) },
-                    onAnimeClick = { animeId -> navController.navigate(TeAmoDestinations.details(animeId)) },
-                    onSearchAll = { query -> navController.navigate(TeAmoDestinations.discoverSearch(query)) },
-                )
-            }
-            composable(route = TeAmoDestinations.DISCOVER_CATEGORY_ROUTE.replace("{category}", "manga")) {
-                DiscoverRoute(
-                    onSearchQuery = { navController.navigate(TeAmoDestinations.discoverSearch(it)) },
-                    onCategoryClick = { category -> navController.navigate(TeAmoDestinations.discoverCategory(category)) },
-                    onAnimeClick = { animeId -> navController.navigate(TeAmoDestinations.details(animeId)) },
-                    onSearchAll = { query -> navController.navigate(TeAmoDestinations.discoverSearch(query)) },
-                )
-            }
-            composable(route = TeAmoDestinations.DISCOVER_CATEGORY_ROUTE.replace("{category}", "manhwa")) {
-                DiscoverRoute(
-                    onSearchQuery = { navController.navigate(TeAmoDestinations.discoverSearch(it)) },
-                    onCategoryClick = { category -> navController.navigate(TeAmoDestinations.discoverCategory(category)) },
-                    onAnimeClick = { animeId -> navController.navigate(TeAmoDestinations.details(animeId)) },
-                    onSearchAll = { query -> navController.navigate(TeAmoDestinations.discoverSearch(query)) },
-                )
-            }
-            composable(route = TeAmoDestinations.DISCOVER_CATEGORY_ROUTE.replace("{category}", "manhua")) {
-                DiscoverRoute(
-                    onSearchQuery = { navController.navigate(TeAmoDestinations.discoverSearch(it)) },
-                    onCategoryClick = { category -> navController.navigate(TeAmoDestinations.discoverCategory(category)) },
-                    onAnimeClick = { animeId -> navController.navigate(TeAmoDestinations.details(animeId)) },
-                    onSearchAll = { query -> navController.navigate(TeAmoDestinations.discoverSearch(query)) },
-                )
-            }
-            composable(route = TeAmoDestinations.DISCOVER_CATEGORY_ROUTE.replace("{category}", "webtoon")) {
-                DiscoverRoute(
-                    onSearchQuery = { navController.navigate(TeAmoDestinations.discoverSearch(it)) },
-                    onCategoryClick = { category -> navController.navigate(TeAmoDestinations.discoverCategory(category)) },
-                    onAnimeClick = { animeId -> navController.navigate(TeAmoDestinations.details(animeId)) },
-                    onSearchAll = { query -> navController.navigate(TeAmoDestinations.discoverSearch(query)) },
-                )
-            }
-            composable(route = TeAmoDestinations.DISCOVER_CATEGORY_ROUTE.replace("{category}", "comics")) {
-                DiscoverRoute(
-                    onSearchQuery = { navController.navigate(TeAmoDestinations.discoverSearch(it)) },
-                    onCategoryClick = { category -> navController.navigate(TeAmoDestinations.discoverCategory(category)) },
-                    onAnimeClick = { animeId -> navController.navigate(TeAmoDestinations.details(animeId)) },
-                    onSearchAll = { query -> navController.navigate(TeAmoDestinations.discoverSearch(query)) },
-                )
-            }
-            composable(route = TeAmoDestinations.DISCOVER_CATEGORY_ROUTE.replace("{category}", "light-novel")) {
-                DiscoverRoute(
-                    onSearchQuery = { navController.navigate(TeAmoDestinations.discoverSearch(it)) },
-                    onCategoryClick = { category -> navController.navigate(TeAmoDestinations.discoverCategory(category)) },
-                    onAnimeClick = { animeId -> navController.navigate(TeAmoDestinations.details(animeId)) },
-                    onSearchAll = { query -> navController.navigate(TeAmoDestinations.discoverSearch(query)) },
-                )
-            }
-            composable(route = TeAmoDestinations.DISCOVER_CATEGORY_ROUTE.replace("{category}", "web")) {
-                DiscoverRoute(
-                    onSearchQuery = { navController.navigate(TeAmoDestinations.discoverSearch(it)) },
-                    onCategoryClick = { category -> navController.navigate(TeAmoDestinations.discoverCategory(category)) },
-                    onAnimeClick = { animeId -> navController.navigate(TeAmoDestinations.details(animeId)) },
-                    onSearchAll = { query -> navController.navigate(TeAmoDestinations.discoverSearch(query)) },
-                )
-            }
-            composable(route = TeAmoDestinations.DISCOVER_CATEGORY_ROUTE.replace("{category}", "live-tv")) {
-                DiscoverRoute(
-                    onSearchQuery = { navController.navigate(TeAmoDestinations.discoverSearch(it)) },
-                    onCategoryClick = { category -> navController.navigate(TeAmoDestinations.discoverCategory(category)) },
-                    onAnimeClick = { animeId -> navController.navigate(TeAmoDestinations.details(animeId)) },
-                    onSearchAll = { query -> navController.navigate(TeAmoDestinations.discoverSearch(query)) },
+            composable(
+                route = TeAmoDestinations.SOURCE_BROWSE_ROUTE,
+                arguments = listOf(
+                    navArgument(TeAmoDestinations.ARG_SOURCE_ID) { type = NavType.StringType },
+                    navArgument(TeAmoDestinations.ARG_CATEGORY) {
+                        type = NavType.StringType
+                        defaultValue = ""
+                    },
+                ),
+            ) {
+                SourceBrowseRoute(
+                    onBack = { navController.popBackStack() },
+                    onPlay = { url, title -> navController.navigate(TeAmoDestinations.localPlayer(url, title)) },
+                    onOpenWeb = { url -> navController.navigate(TeAmoDestinations.webBrowser(url)) },
                 )
             }
             composable(TeAmoDestinations.DOWNLOADS) {
@@ -230,9 +180,13 @@ fun TeAmoApp() {
                 SettingsRoute(
                     onManageSources = { navController.navigate(TeAmoDestinations.MANAGED_SOURCES) },
                     onManageLibraries = { navController.navigate(TeAmoDestinations.MANAGED_LIBRARIES) },
+                    onOpenExtensions = { navController.navigate(TeAmoDestinations.EXTENSIONS) },
                     onOpenLogs = { navController.navigate(TeAmoDestinations.DIAGNOSTICS) },
                     onOpenLicenses = { navController.navigate(TeAmoDestinations.LICENSES) },
                 )
+            }
+            composable(TeAmoDestinations.EXTENSIONS) {
+                ExtensionsRoute(onBack = { navController.popBackStack() })
             }
             composable(TeAmoDestinations.MANAGED_SOURCES) {
                 ManageSourcesRoute(
@@ -346,10 +300,19 @@ fun TeAmoApp() {
             ) {
                 PlayerRoute(onBack = { navController.popBackStack() })
             }
-                composable(TeAmoDestinations.WEB_BROWSER_ROUTE) {
+            composable(
+                route = TeAmoDestinations.WEB_BROWSER_ROUTE + "?url={url}",
+                arguments = listOf(
+                    navArgument(TeAmoDestinations.ARG_URL) {
+                        type = NavType.StringType
+                        nullable = true
+                        defaultValue = null
+                    },
+                ),
+            ) { entry ->
                 WebBrowserRoute(
                     onBack = { navController.popBackStack() },
-                    initialUrl = null,
+                    initialUrl = entry.arguments?.getString(TeAmoDestinations.ARG_URL),
                 )
             }
         }

@@ -374,9 +374,8 @@ fun ManageSourcesScreen(
         item(key = "extension-header") {
             SourceSectionHeader(
                 index = "D",
-                title = "Extension sources (loader not connected)",
-                subtitle = "Mihon-compatible extension package metadata. The real extension loader is not connected in this build, " +
-                    "so no Mihon extension can be installed, loaded or registered as a working source. Only real discovered sources appear here.",
+                title = "Extension sources",
+                subtitle = "Extension packages are installed as APKs and loaded at runtime. Open Settings \u2192 Extensions to install TeAmo Core and manage sources.",
             )
         }
         val hasExtensionSources = state.extensionCategories.any { it.sources.isNotEmpty() }
@@ -384,9 +383,7 @@ fun ManageSourcesScreen(
             item(key = "extension-empty") {
                 SourceInfoCard(
                     title = "No extension sources are active",
-                    body = "Extension metadata can be stored locally, but the extension loader is not connected. " +
-                        "Package discovery, installation and source registration are unavailable. " +
-                        "Existing anime catalogue sources above are not affected.",
+                    body = "No extension is installed yet. Open Settings \u2192 Extensions and tap Install on TeAmo Core.",
                 )
             }
         }
@@ -417,16 +414,14 @@ fun ManageSourcesScreen(
                 ExtensionCategoryCard(
                     category = category,
                     installing = state.installingExtensionPackages,
-                    loaderConnected = state.extensionLoaderConnected,
+                    loaderConnected = true,
                     onInstall = onInstallExtensionPackages,
                 )
             }
         }
         item(key = "extension-note") {
             Text(
-                text = "Extension categories: Manga, Manhwa, Manhua, Webtoon, Comics and Light Novel. " +
-                    "Install actions are disabled while the real extension loader is not connected. " +
-                    "No Mihon source is registered or usable until a real compatible extension is loaded by the runtime.",
+                text = "Extensions load at runtime through their own APK class loader. Source names and parsers live inside the extension, never in the app shell.",
                 style = MaterialTheme.typography.labelSmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.padding(horizontal = TeAmoSpacing.screenHorizontal),

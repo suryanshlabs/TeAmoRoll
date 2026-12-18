@@ -60,6 +60,7 @@ import dev.teamoroll.android.core.designsystem.component.ErrorState
 import dev.teamoroll.android.core.designsystem.component.LoadingState
 import dev.teamoroll.android.core.designsystem.component.PosterImage
 import dev.teamoroll.android.core.designsystem.theme.TeAmoSpacing
+import dev.teamoroll.android.core.navigation.TeAmoDestinations
 import dev.teamoroll.android.core.model.Anime
 import dev.teamoroll.android.core.model.HomeContent
 
@@ -406,16 +407,19 @@ private enum class DiscoverCategories(
     val label: String,
     val icon: ImageVector,
 ) {
-    WATCH("watch", "Watch", Icons.Outlined.Phone),
-    READ("read", "Read", Icons.Outlined.MenuBook),
-    MANGA("manga", "Manga", Icons.Outlined.MenuBook),
-    MANHWA("manhwa", "Manhwa", Icons.Outlined.MenuBook),
-    MANHUA("manhua", "Manhua", Icons.Outlined.MenuBook),
-    WEBTOON("webtoon", "Webtoon", Icons.Outlined.PhotoCamera),
-    COMICS("comics", "Comics", Icons.Outlined.MenuBook),
-    LIGHT_NOVEL("light-novel", "Light Novel", Icons.Outlined.MenuBook),
-    WEB("web", "Websites", Icons.Outlined.Web),
-    LIVE_TV("live-tv", "Live TV", Icons.Outlined.Phone),
+    WATCH(TeAmoDestinations.CATEGORY_WATCH, "Anime (Scraper)", Icons.Outlined.Phone),
+    READ(TeAmoDestinations.CATEGORY_READ, "Read", Icons.Outlined.MenuBook),
+    MANGA(TeAmoDestinations.CATEGORY_MANGA, "Manga", Icons.Outlined.MenuBook),
+    MANHWA(TeAmoDestinations.CATEGORY_MANHWA, "Manhwa", Icons.Outlined.MenuBook),
+    MANHWA_18(TeAmoDestinations.CATEGORY_MANHWA_18, "Manhwa 18+", Icons.Outlined.MenuBook),
+    MANHUA(TeAmoDestinations.CATEGORY_MANHUA, "Manhua", Icons.Outlined.MenuBook),
+    WEBTOON(TeAmoDestinations.CATEGORY_WEBTOON, "Webtoon", Icons.Outlined.PhotoCamera),
+    COMICS(TeAmoDestinations.CATEGORY_COMICS, "Comics", Icons.Outlined.MenuBook),
+    LIGHT_NOVEL(TeAmoDestinations.CATEGORY_LIGHT_NOVEL, "Light Novel", Icons.Outlined.MenuBook),
+    WEB(TeAmoDestinations.CATEGORY_WEB, "Anime (Web)", Icons.Outlined.Web),
+    ANIME_SCRAPER(TeAmoDestinations.CATEGORY_ANIME_SCRAPER, "Anime (Scraper)", Icons.Outlined.Phone),
+    ANIME_API(TeAmoDestinations.CATEGORY_ANIME_API, "Anime (API)", Icons.Outlined.Phone),
+    LIVE_TV(TeAmoDestinations.CATEGORY_LIVE_TV, "Anime (API)", Icons.Outlined.Phone),
     ;
 
     companion object {

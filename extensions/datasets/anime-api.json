@@ -1,0 +1,20 @@
+{
+  "name": "TeAmo Public HLS Dataset",
+  "note": "Publicly reachable HLS test streams, not anime content. Sources arrive from the TeAmo Core extension APK.",
+  "items": [
+    {
+      "id": "public-hls-test",
+      "title": "Public HLS Test Stream",
+      "description": "Reachable public HLS test stream (test-streams.mux.dev). Used to prove the API playback stack.",
+      "cover": "",
+      "streamUrl": "https://test-streams.mux.dev/x36xhzz/x36xhzz.m3u8"
+    },
+    {
+      "id": "public-hls-bipbop",
+      "title": "Apple BipBop HLS Test",
+      "description": "Reachable public HLS test stream (devstreaming-cdn.apple.com). Used to prove the API playback stack.",
+      "cover": "",
+      "streamUrl": "https://devstreaming-cdn.apple.com/videos/streaming/examples/img_bipbop_adv_example_fmp4/master.m3u8"
+    }
+  ]
+}

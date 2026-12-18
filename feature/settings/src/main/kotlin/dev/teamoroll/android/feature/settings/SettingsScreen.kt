@@ -55,6 +55,7 @@ import dev.teamoroll.android.domain.storage.CacheRules
 fun SettingsRoute(
     onManageSources: () -> Unit,
     onManageLibraries: () -> Unit,
+    onOpenExtensions: () -> Unit,
     onOpenLogs: () -> Unit,
     onOpenLicenses: () -> Unit,
     viewModel: SettingsViewModel = hiltViewModel(),
@@ -83,6 +84,7 @@ fun SettingsRoute(
         onDoubleTapSeekEnabled = viewModel::setDoubleTapSeekEnabled,
         onManageSources = onManageSources,
         onManageLibraries = onManageLibraries,
+        onOpenExtensions = onOpenExtensions,
         onOpenLogs = onOpenLogs,
         onOpenLicenses = onOpenLicenses,
     )
@@ -137,6 +139,7 @@ fun SettingsScreen(
     onDoubleTapSeekEnabled: (Boolean) -> Unit,
     onManageSources: () -> Unit,
     onManageLibraries: () -> Unit,
+    onOpenExtensions: () -> Unit,
     onOpenLogs: () -> Unit,
     onOpenLicenses: () -> Unit,
 ) {
@@ -348,6 +351,21 @@ fun SettingsScreen(
             }
         }
 
+        item(key = "extensions") {
+            SettingsSection(title = "Extensions") {
+                val installedExtensions = state.installedExtensions.size
+                val storeCount = state.storeEntries.size
+                InfoRow(
+                    title = "TeAmo Core store",
+                    subtitle = "$storeCount package(s) in store · $installedExtensions installed. " +
+                        "Install an extension APK with one tap; its sources then load in their categories.",
+                )
+                Column(modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 8.dp)) {
+                    OutlinedButton(onClick = onOpenExtensions) { Text("Open extensions") }
+                }
+            }
+        }
+
         item(key = "metadata") {
             SettingsSection(title = "Sources") {
                 val activeCatalog = state.catalogSources.count { it.id in state.enabledProviderIds }
@@ -404,7 +422,7 @@ fun SettingsScreen(
                     BrandLogo(size = 48.dp)
                     Spacer(Modifier.width(12.dp))
                     Column(modifier = Modifier.weight(1f)) {
-                        Text("TeAmoRoll 1.3.1", style = MaterialTheme.typography.titleSmall)
+                        Text("TeAmoRoll 2.0.0", style = MaterialTheme.typography.titleSmall)
                         Text(
                             text = "Anime discovery. One personal library. Personal project. No accounts, no ads, no analytics.",
                             style = MaterialTheme.typography.bodySmall,

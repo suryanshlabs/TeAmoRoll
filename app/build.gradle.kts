@@ -17,12 +17,23 @@ val releaseSigningReady = listOf(
     releaseKeyPassword,
 ).all { it.isNotEmpty() }
 
+// Only the store index (repo.json) is bundled as an asset. Extension source
+// code never ships inside the app APK.
+val syncRepoAsset by tasks.registering(Copy::class) {
+    from(rootProject.file("extensions/repo.json"))
+    into(layout.buildDirectory.dir("generated/repoAsset"))
+}
+
+tasks.matching { it.name.startsWith("merge") && it.name.endsWith("Assets") }.configureEach {
+    dependsOn(syncRepoAsset)
+}
+
 android {
     namespace = "dev.teamoroll.android"
     defaultConfig {
         applicationId = "dev.teamoroll.android"
-        versionCode = 6
-        versionName = "1.4.0-ext.1"
+        versionCode = 7
+        versionName = "2.0.0"
         vectorDrawables { useSupportLibrary = true }
     }
     signingConfigs {
@@ -49,6 +60,7 @@ android {
         }
     }
     buildFeatures { buildConfig = true }
+    sourceSets["main"].assets.srcDir(layout.buildDirectory.dir("generated/repoAsset"))
     lint {
         // Run lint separately so the release build stays within build memory limits.
         checkReleaseBuilds = false

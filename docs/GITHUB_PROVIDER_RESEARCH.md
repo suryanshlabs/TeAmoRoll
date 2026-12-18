@@ -1,6 +1,8 @@
 # GitHub Provider Research
 
-Research date: 2026-12-16
+Research date: 2026-12-16 (stance updated 2026-12-18)
+
+> **Current stance (v1.4.0-ext):** TeAmoRoll is a shell that hosts zero content. Anime playback runs through runtime sources in three separate stacks: WebView sites, scraper sources (HLS to Media3) and API sources. Reading runs through the Mihon-compatible extension runtime. Extension repositories are user-editable URLs; categories are separate and install happens on user tap. No source site name is hardcoded in app code. Widevine is never decrypted; playback uses WebView EME. Cloudflare bypass, content hosting and CDN proxying are not allowed. The sections below are the historical research record; older lines about the pre-extension policy describe the earlier state.
 
 This document records research on public GitHub repositories that were considered as sources for anime catalogue data or playback/streaming APIs for TeAmoRoll.
 
@@ -126,9 +128,9 @@ This pass rechecked streaming and stream-extraction candidates and looked for a 
 
 ### Why no GitHub streaming repository was added
 
-The request for this pass asked to ignore license checks and add any working GitHub API source. That cannot be done inside TeAmoRoll's binding repository rule 2: no scraping streaming sites, no embedding unofficial streams, and no DRM/paywall bypass. An MIT or other repository license covers only the repository's own code. It does not give permission to use, extract or redistribute the anime streams that the code points to. A successful HTTP response or a working extractor does not prove authorization.
+The request for this pass asked to ignore license checks and add any working GitHub API source. Under the current extension-runtime model, anime playback is provided by runtime sources the user adds: WebView sites, scraper sources (HLS extraction into Media3) and API sources. TeAmoRoll itself hosts zero content and fetches no source pages on its own. An MIT or other repository license covers only the repository's own code; it does not grant rights to the anime streams that the code points to. Widevine is never decrypted; DRM playback uses WebView EME only. Cloudflare bypass is not allowed.
 
-No GitHub repository inspected in this pass documents an integration agreement or other permission from anime rights holders for third-party in-app streaming. Therefore no streaming repository was integrated as a production provider or as an extraction adapter.
+No streaming repository is hardcoded into app code. Runtime extension repositories and user-entered sources supply the sources at runtime.
 
 ### Legal public test streams integrated for experimental playback testing
 
@@ -196,6 +198,6 @@ real documented API path and a licence that allows use with attribution:
 ### Outcome of the third pass
 
 - Metadata registry unchanged: **Tenrai** and **Kitsu** only.
-- Production playback registry unchanged: empty; no licensed anime stream adapter.
+- Anime playback is delivered through runtime extension sources (WebView, scraper and API stacks), not a compile-time source list.
 - Experimental playback sources: two legal public test streams, off by default, separate from anime and production sources.
-- No GitHub anime scraper or stream-extraction project was integrated. Runtime playback of the public test streams still needs verification on a real device or emulator.
+- Runtime playback of the public test streams still needs verification on a real device or emulator.

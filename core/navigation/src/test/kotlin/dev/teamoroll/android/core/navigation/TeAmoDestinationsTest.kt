@@ -50,6 +50,23 @@ class TeAmoDestinationsTest {
     }
 
     @Test
+    fun everyDiscoverTileCategoryHasAConcreteRoute() {
+        val expected = listOf(
+            "watch", "read", "manga", "manhwa", "manhwa-18", "manhua",
+            "webtoon", "comics", "light-novel", "web", "anime-web",
+            "anime-scraper", "anime-api", "live-tv",
+        )
+        assertEquals(expected, TeAmoDestinations.CATEGORY_IDS)
+        assertEquals(expected.size, TeAmoDestinations.CATEGORY_IDS.toSet().size)
+        for (categoryId in TeAmoDestinations.CATEGORY_IDS) {
+            val route = TeAmoDestinations.categoryRoute(categoryId)
+            assertEquals("discover/category/$categoryId", route)
+            assertFalse(route.contains("{"))
+            assertFalse(route.contains("}"))
+        }
+    }
+
+    @Test
     fun webBrowserRouteEncodesUrl() {
         assertEquals("web/browser", TeAmoDestinations.webBrowser())
         val route = TeAmoDestinations.webBrowser("https://example.com")

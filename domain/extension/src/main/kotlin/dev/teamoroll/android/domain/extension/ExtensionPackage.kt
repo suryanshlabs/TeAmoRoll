@@ -8,6 +8,7 @@ enum class ExtensionStatus {
     INSTALLED,
     PENDING,
     NOT_LOADED,
+    UNTRUSTED,
 }
 
 /**

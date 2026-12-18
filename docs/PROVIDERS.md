@@ -51,14 +51,19 @@ The public Jikan API was discontinued on **1 October 2026** (Jikan issue #613). 
 
 See [PROVIDER_COMPATIBILITY.md](PROVIDER_COMPATIBILITY.md) for the candidate review (availability, terms, authentication, rate limits, fields, attribution, decision).
 
-## Streaming providers: no licensed anime provider bundled
+## Streaming providers: runtime extension sources
 
-`PlaybackModule` provides an empty `AuthorizedPlaybackProviderRegistry` for production providers. TeAmoRoll ships **no** licensed anime streaming provider. The empty registry is not an online streaming integration. The `PlaybackProvider` model records name, official website, developer documentation, integration method, playback methods, region restrictions, offline download permission, audio/subtitle support and `isExperimental`. Experimental providers are off by default, receive no requests while disabled, and their errors are shown in Manage sources. Adding a provider requires:
+TeAmoRoll is a shell that hosts zero content. Anime playback comes from runtime sources the user adds, in three separate stacks:
 
-1. A documented, authorised source whose terms permit the intended in-app playback (and offline downloads if Type B is used).
-2. An implementation registered in `AuthorizedPlaybackProviderRegistry` only.
-3. HTTPS URLs, accurate MIME/quality metadata, and no DRM circumvention (DRM-protected sources are filtered out).
-4. No scraping, no arbitrary stream aggregation, no restricted download extraction.
+1. **WebView sites** — pure WebView with an `https://` origin (for Widevine EME and fullscreen). The app itself fetches no page content; the WebView loads the user's site.
+2. **Scraper sources** — `m3u8`/HLS extraction into Media3 ExoPlayer.
+3. **API sources** — fetch a stream URL from a remote endpoint and hand it to the player.
+
+Reading sources come from the Mihon-compatible extension runtime (loaded from extension repositories). Widevine is never decrypted; DRM playback uses WebView EME only. The `PlaybackProvider` model records name, official website, developer documentation, integration method, playback methods, region restrictions, offline download permission, audio/subtitle support and `isExperimental`. Experimental providers are off by default, receive no requests while disabled, and their errors are shown in Manage sources. Adding a runtime source requires:
+
+1. A source the user adds at runtime (extension repository or a user-entered site/API). No source site name is hardcoded in app code.
+2. HTTPS URLs where the stack requires it, accurate MIME/quality metadata, and no DRM circumvention (Widevine as-is only).
+3. No content hosting, no CDN proxy, and no Cloudflare bypass.
 
 ## Experimental playback test streams (not anime)
 
@@ -69,7 +74,7 @@ Settings → Manage sources → **Experimental playback sources** lists legal pu
 
 Both URLs returned HTTP 200 on 2026-12-17 during the research pass. They are not anime content, are not metadata sources, and are never attached to anime search, Library entries or production provider lists. They are off by default and each can be enabled/disabled separately. The catalog lives in one file (`domain/playback/ExperimentalPlaybackCatalog.kt`) so it can be removed without changing the player.
 
-Unofficial anime scrapers and unattributed stream aggregators on GitHub are **not** integrated, even when a repository is active or has an MIT license. A repository license does not grant rights to the anime streams it aggregates. See [GITHUB_PROVIDER_RESEARCH.md](GITHUB_PROVIDER_RESEARCH.md).
+Anime playback is delivered through runtime extension sources (WebView, scraper and API stacks), not through a compile-time source list. The app hosts no content and fetches no source pages on its own. Widevine is not decrypted; playback uses WebView EME. A repository license still does not grant rights to streams a project aggregates. See [GITHUB_PROVIDER_RESEARCH.md](GITHUB_PROVIDER_RESEARCH.md).
 
 ## Links shown in the app
 

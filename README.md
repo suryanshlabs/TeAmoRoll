@@ -2,7 +2,24 @@
 
 TeAmoRoll is a native Android app (Kotlin, Jetpack Compose, Material 3, Media3, Room, Hilt) for browsing anime metadata, keeping a personal library and watch progress, playing your own video files, and managing manual offline downloads. Sources are added at runtime through extensions — anime streaming through WebView, HLS extraction or a direct API, and reading through Manga, Manhwa and Light Novel extension categories. It is local-first: no accounts, no ads, no analytics, no backend.
 
-Package: `dev.teamoroll.android` · minSdk 26 · target/compile SDK 35 · version 1.4.0-ext.1 (6)
+Package: `dev.teamoroll.android` · minSdk 26 · target/compile SDK 35 · version 2.0.0 (7)
+
+## Install (v2.0.0)
+
+Download two files from the [v2.0.0 release](https://github.com/suryanshlabs/TeAmoRoll/releases/tag/v2.0.0):
+
+1. `TeAmoRoll-v2.0.0-debug.apk` — the installable app (signed with the debug key).
+2. `teamo-core-extension-1.0.0.apk` — the TeAmo Core extension (valid APK, signed with the debug key).
+
+Install order and first run:
+
+1. Install `TeAmoRoll-v2.0.0-debug.apk` on the Android device (Android 8.0+). Allow install from this source when Android asks.
+2. Open TeAmoRoll → **Settings → Extensions**. "TeAmo Core" is already listed from the seeded `repo.json` store.
+3. Tap **Install** once. The app downloads the extension from the release, checks its checksum, loads it, and registers its sources.
+4. Open **Discover** and tap a category: Anime (Web), Anime (Scraper), Anime (API), Manga, Manhwa, Manhwa 18+, or Light Novel. The sources of that category appear.
+5. Tap a source to browse, open a title, and pick a chapter or episode.
+
+No second APK install is needed. `teamo-core-extension-1.0.0.apk` is also in **Settings → Extensions → Install from file (APK)** for offline use. `TeAmoRoll-v2.0.0-release-unsigned.apk` is provided for signing with your own key; `repo.json` and `SHA256SUMS.txt` are release assets too.
 
 ## Features
 
@@ -16,11 +33,13 @@ Package: `dev.teamoroll.android` · minSdk 26 · target/compile SDK 35 · versio
 - **Library**: watchlist, continue watching, watch history, and local file playback.
 - **Settings**: theme (dark/light/system), Data Saver (default OFF) with max height, Wi-Fi-only downloads, connections per download, simultaneous episode downloads, autoplay next, preferred audio/subtitle language, seek interval (5/10/15/30/60 seconds, default 10) for player skip buttons and double-tap seeking, double-tap seeking enable/disable (default on), download folder picker, Manage sources, storage info, per-category cache usage (MB) with confirmed clearing for image cache, temporary files and metadata cache (downloads and library data are kept), and **Error & Logs**.
 - **Error & Logs**: structured local diagnostics from app crashes, metadata/search failures, network/HTTP errors, playback and HLS/DASH errors, provider failures, downloads, cache/storage and database/DataStore errors. Filter by category, expand a sanitized stack trace, copy the latest error, recent logs or a full diagnostic report, and clear logs after confirmation. Secrets, tokens, private paths and URL query values are redacted. See [docs/DIAGNOSTICS.md](docs/DIAGNOSTICS.md).
+- **Extensions**: **Settings → Extensions** shows the seeded store (`repo.json` with `extensionList` entries), install-on-tap for `TeAmo Core`, install from a local APK file (SAF), uninstall, and an extension browser split by category (Manga, Manhwa, Manhwa 18+, Light Novel, Anime Web, Anime Scraper, Anime API). An installed APK loads through a child-first class loader using the `teamoroll.extension.CLASS` meta-data entry point. `versionName` must start with `lib-`. An untrusted or broken APK is marked `UNTRUSTED` and never crashes the app. Category pages list only the sources declared by installed extensions. Source names and parsers live inside the extension APK, never in the app shell.
+- **Ad blocking in the WebView stack**: network requests to known ad hosts are blocked in `shouldInterceptRequest`, cosmetic filters hide ad containers, and a JS notice dismisser removes "using an ad blocker" overlays. It re-runs on every page finish (including SPA navigation) and falls back gracefully if a page would go blank.
 - **Experimental playback test streams**: Settings → Manage sources has a separate **Experimental playback sources** section, off by default. It lists legal public HLS/DASH test streams (not anime) for testing Media3 playback, seeking, buffering and error handling. Each source can be enabled/disabled separately. No streaming source ships in the APK; sources are added at runtime through extensions.
 
 ## Sources and extensions
 
-The app is a reader and player shell. It hosts no content and runs no server.
+The app is a reader and player shell. It hosts no content and runs no server. The TeAmo Core extension lives in `extensions/core/` and is published as a separate APK; the store index is `extensions/repo.json`.
 
 - **Reading extensions** (Manga, Manhwa, Manhwa 18+, Light Novel) use a Mihon/Tachiyomi-compatible source runtime. Extension stores are added through editable repo URLs, and the Extension Browser lists them per category so a user picks the category they want instead of scrolling a mixed wall.
 - **Anime** has three separate paths: **Web** (pure WebView, zero scraping), **Scraper** (HLS/m3u8 extraction into Media3) and **API** (stream URLs read from a GitHub dataset or API). Crunchyroll-style DRM playback runs through WebView with Widevine EME intact — nothing is decrypted.
@@ -39,8 +58,9 @@ See [docs/BUILD.md](docs/BUILD.md). Short version (JDK 17, Android SDK 35, Gradl
 
 ```bash
 ./gradlew :app:assembleDebug # debug APK
-./gradlew test # JVM unit tests
 ./gradlew :app:assembleRelease # release APK (signed only if signing secrets exist)
+./gradlew :extensions:core:assembleRelease # TeAmo Core extension APK
+./gradlew test # JVM unit tests
 ```
 
 Release output: `app/build/outputs/apk/release/` (`app-release.apk` when signed, otherwise `app-release-unsigned.apk`); debug output: `app/build/outputs/apk/debug/app-debug.apk`. Copies are in `artifacts/`. The release workflow builds both a debug APK and the release APK.
@@ -49,6 +69,8 @@ Release output: `app/build/outputs/apk/release/` (`app-release.apk` when signed,
 
 ```text
 app/ Application, MainActivity, NavHost, manifest, resources
+extensions/core/ TeAmo Core extension APK (sources live here, not in the app)
+extensions/repo.json seeded extension store index
 build-logic/ Convention plugins
 core/ 11 modules: model, common, diagnostics, designsystem, navigation,
  network, database, datastore, media, downloads, storage
