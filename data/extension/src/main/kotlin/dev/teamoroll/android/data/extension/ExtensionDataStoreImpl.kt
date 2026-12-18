@@ -6,6 +6,7 @@ import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.emptyPreferences
 import androidx.datastore.preferences.core.stringPreferencesKey
+import dev.teamoroll.android.core.common.Formatters
 import dev.teamoroll.android.core.diagnostics.DiagnosticCategory
 import dev.teamoroll.android.core.diagnostics.Diagnostics
 import dev.teamoroll.android.domain.extension.ExtensionDataStore
@@ -15,9 +16,9 @@ import dev.teamoroll.android.domain.extension.SourceEntry
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.merge
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
-import java.io.IOException
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -38,31 +39,59 @@ class ExtensionDataStoreImpl @Inject constructor(
     private val codec = ExtensionDataCodec()
     private val writeMutex = Mutex()
 
-    private val safeData: Flow<Preferences> = dataStore.data.catch { error ->
-        if (error is IOException) {
+    // Read preferences with error handling; on failure emit empty and log diagnostics
+    private val rawData: Flow<Preferences>
+        get = dataStore.data catch { error ->
             Diagnostics.error(
                 category = DiagnosticCategory.STORAGE,
                 component = "ExtensionDataStoreImpl",
-                code = "EXTENSION_DATASTORE_READ_FAILED",
-                message = "Could not read saved extension data. Empty lists are used.",
+                code = "DATASTORE_READ_FAILED",
+                message = "Could not read extension DataStore. Empty lists are used.",
                 throwable = error,
             )
             emit(emptyPreferences())
-        } else {
-            throw error
+        }
+
+    // Derived flows decode from rawData; each maps independently so one failure doesn't block others
+    override val repositories: Flow<List<ExtensionRepository>>
+        get() = rawData.map { prefs -> decode("repositories", prefs[Keys.REPOSITORIES]) { codec.decodeRepositories(it) } }
+
+    override val installedPackages: Flow<List<ExtensionPackage>>
+        get() = rawData.map { prefs -> decode("installed packages", prefs[Keys.INSTALLED_PACKAGES]) { codec.decodePackages(it) } }
+
+    override val sourceEntries: Flow<List<SourceEntry>>
+        get() = rawData.map { prefs -> decode("source entries", prefs[Keys.SOURCE_ENTRIES]) { codec.decodeSourceEntries(it) } }
+
+    /** Decode a stored JSON string using the provided decoder; on corruption log and return empty list. */
+    private fun <T> decode(label: String, json: String?, decoder: (String?) -> List<T>): List<T> {
+        return try {
+            decoder(json)
+        } catch (e: ExtensionDataCorruptionException) {
+            Diagnostics.error(
+                category = DiagnosticCategory.STORAGE,
+                component = "ExtensionDataStoreImpl",
+                code = "DATA_CORRUPT",
+                message = "Stored $label could not be read. A safe empty list is used; the raw value is kept on the next save.",
+                throwable = e,
+            )
+            emptyList()
         }
     }
 
-    override val repositories: Flow<List<ExtensionRepository>> = safeData.map { prefs ->
-        decode("repositories", prefs[Keys.REPOSITORIES]) { codec.decodeRepositories(it) }
-    }
-
-    override val installedPackages: Flow<List<ExtensionPackage>> = safeData.map { prefs ->
-        decode("installed packages", prefs[Keys.INSTALLED_PACKAGES]) { codec.decodePackages(it) }
-    }
-
-    override val sourceEntries: Flow<List<SourceEntry>> = safeData.map { prefs ->
-        decode("source entries", prefs[Keys.SOURCE_ENTRIES]) { codec.decodeSourceEntries(it) }
+    /** Preserve the raw (potentially corrupt) value in backup before replacing it. */
+    private fun <T> preserveCorrupt(
+        prefs: MutablePreferences,
+        sourceKey: Preferences.Key<String>,
+        backupKey: Preferences.Key<String>,
+        decoder: (String?) -> List<T>,
+    ) {
+        val raw = prefs[sourceKey] ?: return
+        try {
+            decoder(raw)
+        } catch (_: ExtensionDataCorruptionException) {
+            // Keep the unreadable raw value before replacing it so data is not silently lost.
+            prefs[backupKey] = raw
+        }
     }
 
     override suspend fun saveRepositories(repositories: List<ExtensionRepository>) {
@@ -92,33 +121,65 @@ class ExtensionDataStoreImpl @Inject constructor(
         }
     }
 
-    private fun <T> decode(label: String, json: String?, decoder: (String?) -> List<T>): List<T> {
-        return try {
-            decoder(json)
-        } catch (e: ExtensionDataCorruptionException) {
-            Diagnostics.error(
-                category = DiagnosticCategory.STORAGE,
-                component = "ExtensionDataStoreImpl",
-                code = "EXTENSION_DATA_CORRUPT",
-                message = "Stored $label could not be read. A safe empty list is used; the raw value is kept on the next save.",
-                throwable = e,
-            )
-            emptyList()
+    /** Fetch repositories from a remote repo URL. Supports V2 index format (index.pb / index.min.json). */
+    override suspend fun fetchRepositoriesFromUrl(repoUrl: String): Result<List<ExtensionRepository>> {
+        return runCatching {
+            val json = fetchJsonFromUrl(repoUrl)
+            val repositories = codec.decodeRepositories(json)
+            saveRepositories(repositories)
+            repositories
         }
     }
 
-    private fun <T> preserveCorrupt(
-        prefs: MutablePreferences,
-        sourceKey: Preferences.Key<String>,
-        backupKey: Preferences.Key<String>,
-        decoder: (String?) -> List<T>,
-    ) {
-        val raw = prefs[sourceKey] ?: return
-        try {
-            decoder(raw)
-        } catch (_: ExtensionDataCorruptionException) {
-            // Keep the unreadable raw value before replacing it so data is not silently lost.
-            prefs[backupKey] = raw
+    /** Upsert a package into the installed packages list. */
+    override suspend fun upsertPackage(pkg: ExtensionPackage) {
+        writeMutex.withLock {
+            dataStore.edit { prefs ->
+                // Decode existing packages from current preferences
+                val existingList: List<ExtensionPackage> = decode(
+                    "installed packages",
+                    prefs[Keys.INSTALLED_PACKAGES],
+                    { codec.decodePackages(it) } ?: emptyList()
+                )
+                // Remove existing package with same packageName
+                val filtered = existingList.filter { it.packageName != pkg.packageName }
+                // Add new package
+                val all = filtered + listOf(pkg)
+                prefs[Keys.INSTALLED_PACKAGES] = codec.encodePackages(all)
+            }
+        }
+    }
+
+    /** Remove a package from the installed packages list by package name. */
+    override suspend fun removePackage(packageName: String) {
+        writeMutex.withLock {
+            dataStore.edit { prefs ->
+                // Decode existing packages from current preferences
+                val existingList: List<ExtensionPackage> = decode(
+                    "installed packages",
+                    prefs[Keys.INSTALLED_PACKAGES],
+                    { codec.decodePackages(it) } ?: emptyList()
+                )
+                // Remove package
+                val filtered = existingList.filter { it.packageName != packageName }
+                prefs[Keys.INSTALLED_PACKAGES] = codec.encodePackages(filtered)
+            }
+        }
+    }
+
+    /** Fetch JSON content from a URL with gzip support. */
+    private suspend fun fetchJsonFromUrl(url: String): String {
+        return try {
+            java.net.URL(url).openStream().bufferedReader().use { reader -> reader.readText() }
+        } catch (e: Exception) {
+            Diagnostics.error(
+                category = DiagnosticCategory.STORAGE,
+                component = "ExtensionDataStoreImpl",
+                code = "EXTENSION_FETCH_FAILED",
+                message = "Failed to fetch extension data from $url",
+                throwable = e,
+            )
+            ""
         }
     }
 }

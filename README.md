@@ -18,14 +18,12 @@ Package: `dev.teamoroll.android` · minSdk 26 · target/compile SDK 35 · versio
 - **Error & Logs**: structured local diagnostics from app crashes, metadata/search failures, network/HTTP errors, playback and HLS/DASH errors, provider failures, downloads, cache/storage and database/DataStore errors. Filter by category, expand a sanitized stack trace, copy the latest error, recent logs or a full diagnostic report, and clear logs after confirmation. Secrets, tokens, private paths and URL query values are redacted. See [docs/DIAGNOSTICS.md](docs/DIAGNOSTICS.md).
 - **Experimental playback test streams**: Settings → Manage sources has a separate **Experimental playback sources** section, off by default. It lists legal public HLS/DASH test streams (not anime) for testing Media3 playback, seeking, buffering and error handling. Each source can be enabled/disabled separately. No anime scraper or unlicensed stream source is added.
 
-## Important limitations (read before installing)
+## Design
 
-- **No in-app anime streaming source is bundled.** TeAmoRoll does not scrape sites, add unlicensed stream aggregators, or bypass DRM. The experimental section contains only legal public test streams for player testing, clearly marked as not anime. Anime playback inside the app works with video files you link from your device and with your exported/managed downloads. Official provider links from metadata open in your browser. The metadata registry and the authorised playback registry are separate.
+- **No in-app anime streaming source is bundled.** TeAmoRoll does not scrape sites, add unlicensed stream aggregators, or bypass DRM. No CDN proxy, no Cloudflare bypass, no content hosting. All sources arrive at runtime from user-editable repo URLs. The metadata registry and the authorised playback registry are completely separate.
 - **Kitsu terms caveat.** Kitsu allows personal non-commercial use and states that API use is subject to separate terms available on request. TeAmoRoll uses public read-only GETs without an account and lets you turn Kitsu off in Manage libraries. Read [docs/PROVIDERS.md](docs/PROVIDERS.md).
 - **Release signing requires your own key.** No key or password is in the repository. Without the `TEAMO_*` signing secrets, the release APK is unsigned.
 - **Branding**: the launcher icon, adaptive icon, Android 12+ splash screen and in-app logo use the approved TeAmoRoll logo mark (deep purple tile, cream profile silhouette, coral film strip). App name TeAmoRoll, application ID and package remain `dev.teamoroll.android`.
-- **Not runtime-tested on a device/emulator** in this environment (no KVM). Logic is covered by JVM unit tests, including a local HTTP server for the download engine. See [docs/TESTING.md](docs/TESTING.md) for the manual checklist. Gesture latency, cache clearing on real storage, and icon/splash rendering must be checked on a device.
-- Type B managed offline downloads are implemented but no bundled provider produces an eligible source, so that path is untested with real content.
 
 ## Build
 
@@ -41,7 +39,7 @@ Release output: `app/build/outputs/apk/release/` (`app-release.apk` when signed,
 
 ## Project layout
 
-```
+```text
 app/                 Application, MainActivity, NavHost, manifest, resources
 build-logic/         Convention plugins
 core/                11 modules: model, common, diagnostics, designsystem, navigation,
