@@ -30,7 +30,7 @@ These rules are binding for every change in the TeAmoRoll repository.
 
 7. **Mihon-compatible runtime**: SourceFactory, HttpSource, ParsedHttpSource, CatalogueSource, PagedSource base classes. ChildFirstPathClassLoader se load, versionName `"lib-"` check, signature trust. Shared (`shared/exts`) + private (`exts/`) dirs. Dedupe by pkg, higher versionCode wins. Untrusted extension loads as UNTRUSTED + badge, never crashes the app.
 
-8. **ExtensionStore data class + repository**: `indexUrl`, `name`, `badgeLabel`, `signingKey`, `isLegacy`. Fetcher decides from first byte: `"["` = legacy JSON array, `"{"` = JSON object, protobuf. repo.json me `indexV2` mile to wo fetch karo. Store URL badle to delete-then-insert ek hi transaction me.
+8. **ExtensionStore data class + repository**: `indexUrl`, `name`, `badgeLabel`, `signingKey`, `isLegacy`.
 
 9. **Format detection**: Pehle gunzip, PHIR sniff — pehla byte `[` = legacy JSON array, `{` = JSON object, warna protobuf (`index.pb`). repo.json me `indexV2` ho to wo fetch. indexUrl badle to purani row delete + nayi insert ek hi transaction me.
 
@@ -58,7 +58,7 @@ These rules are binding for every change in the TeAmoRoll repository.
 
 17. **API**: GitHub/DB se URL fetch, seedha player.
 
-16. **Player me quality select, subtitle track, stream URL copy**.
+18. **Player me quality select, subtitle track, stream URL copy**.
 
 ---
 
@@ -72,11 +72,11 @@ These rules are binding for every change in the TeAmoRoll repository.
 
 ## PHASE 6 — DATA LAYER
 
-21. **Mihon/Tachiyomi backup import**: AUR export (`.tachibk` compatible), plus Aniyomi format. Round-trip test.
+21. **Mihon/Tachiyomi backup import**: aur export (`.tachibk` compatible), plus Aniyomi format. Round-trip test.
 
 22. **AniList + MAL OAuth2 PKCE** (Tenrai/Kitsu ke alawa), read-only scrobble.
 
-23. **Library GitHub mirror sync** (backup-style) — so sources/metadata user ke liye portable rahin.
+23. **Library GitHub mirror sync** (backup-style) — so sources/metadata user ke liye portable rahein.
 
 ---
 
@@ -96,4 +96,4 @@ These rules are binding for every change in the TeAmoRoll repository.
 
 ---
 
-**Design guarantee** (fundamental): App khud scrape nahi karta — sources runtime par extension se aate hain. App zero content host karta hai. Widevine decrypt nahi hota; playback WebView EME (https origin) se hota hai.
+**Design guarantee** (fundamental): App khud scrape nahi karta — sources runtime par extension se aate hain. Widevine decrypt nahi hota; playback WebView EME se hota hai. App zero content host karta hai.
