@@ -12,88 +12,86 @@ These rules are binding for every change in the TeAmoRoll repository.
 
 ## PHASE 1 — CRASH (sabse pehle, feature se pehle)
 
-1. **APP_CRASH**: Reproduce `java.lang.IllegalArgumentException` on real device from logs at timestamps 14:38:34.742 and 14:38:48.873. Prime cause must be identified and fixed. Root cause: `discover/category/{category}` route not registered in NavHost. Fix: register all category routes (`watch`, `read`, `manga`, `manhwa`, `manhua`, `webtoon`, `comics`, `light-novel`, `web`, `live-tv`) as composable destinations under the DISCOVER NavHost.
+1. **APP_CRASH**: Reproduce `java.lang.IllegalArgumentException` on a real device from the logs at 14:38:34.742 and 14:38:48.873. Root cause was: the `discover/category/{category}` route was not registered in the NavHost. Fix: register every category route (`watch`, `read`, `manga`, `manhwa`, `manhua`, `webtoon`, `comics`, `light-novel`, `web`, `live-tv`) as a composable destination under the DISCOVER NavHost.
 
-2. **Navigation guard**: Every tile in DiscoverScreen must have a matching route in the navigation graph. String literal routes and route constants (`TeAmoDestinations.DISCOVER_CATEGORY_ROUTE`) must be synchronized — no hardcoded route strings in UI code.
+2. **Navigation guard**: Every tile in DiscoverScreen must have a matching route in the navigation graph. Routes must come from one source of truth (`TeAmoDestinations` constants) and the graph must be built from those same constants. No hardcoded route strings in UI code. Add a test that asserts every Discover tile route exists in the graph.
 
-3. **Chips layout**: Error & Logs screen chips use `FlowRow` with `WrapFlowAlignment.start` and wrapping. All 7 chips (All + 6 categories) are visible with wrapping support.
+3. **Chips layout**: Error & Logs screen chips must use `FlowRow` (wrapping) or `LazyRow` (scrolling) — never a non-scrollable `Row`. All 7 chips (All + 6 categories) reachable, nothing clipped.
 
-4. **Global crash handler**: Add validation at every entry point: null/empty id, bad Intent extra, bad class name. Sanitized stack trace for every `IllegalArgumentException` in the crash logger.
+4. **Global crash handler**: Validate at every entry point: null/empty id, bad Intent extra, bad class name. Sanitized stack trace for every `IllegalArgumentException`.
 
-5. **Debug APK verification**: Build with `./gradlew :app:assembleDebug`. Install on device. Tap Discover tiles 5 times — Error & Logs must not show a new crash. Copy report must contain sanitized stack trace.
+5. **Debug APK verification**: `./gradlew :app:assembleDebug` must be green. Install on device. Tap the Discover tiles 5 times — no new crash in Error & Logs.
 
-6. **Phase 1 complete**: Cold start passes, 10 launch crash-free, every tile's route exists in the navigation graph, chips layout verified, crash handler validated.
+6. **Phase 1 complete only when**: cold start passes, 10 launches crash-free, every tile route exists in the graph, chips layout verified, crash handler validated.
 
 ---
 
 ## PHASE 2 — EXTENSION ENGINE (asli runtime, POJO nahi)
 
-7. **Mihon-compatible runtime**: SourceFactory, HttpSource, ParsedHttpSource, CatalogueSource, PagedSource base classes. ChildFirstPathClassLoader se load, versionName `"lib-"` check, signature trust. Shared (`shared/exts`) + private (`exts/`) dirs. Dedupe by pkg, higher versionCode wins. Untrusted extension loads as UNTRUSTED + badge, never crashes the app.
+7. **Mihon-compatible runtime**: Implement the reading-side API surface — `SourceFactory`, `HttpSource`, `ParsedHttpSource`, `CatalogueSource`, `PagedSource`. Load APKs through `ChildFirstPathClassLoader`. Check the `versionName` `"lib-"` prefix and compare `libVersion`. Shared (`shared/exts`) and private (`exts/`) extension dirs. Dedupe by package, higher `versionCode` wins. An untrusted extension still loads, shows status `UNTRUSTED` + badge, and never crashes the app.
 
-8. **ExtensionStore data class + repository**: `indexUrl`, `name`, `badgeLabel`, `signingKey`, `isLegacy`. Fetcher decides from first byte: `"["` = legacy JSON array, `"{"` = JSON object, protobuf. repo.json me `indexV2` mile to wo fetch karo. Store URL badle to delete-then-insert ek hi transaction me.
+8. **ExtensionStore data class + repository**: `indexUrl`, `name`, `badgeLabel`, `signingKey`, `isLegacy`. The store keeps fetch, upsert and remove operations. Changing a store's URL means delete-then-insert in one transaction.
 
-9. **Format detection**: Pehle gunzip, PHIR sniff — pehla byte `[` = legacy JSON array, `{` = JSON object, warna protobuf (`index.pb`). repo.json me `indexV2` ho to wo fetch. indexUrl badle to purani row delete + nayi insert ek hi transaction me.
+9. **Format detection**: Gunzip first, then sniff. First byte `[` = legacy JSON array, `{` = JSON object, otherwise protobuf (`index.pb`). Gzip is detected by the magic bytes `0x1F 0x8B`, never by the first byte of the compressed stream. If `repo.json` has `indexV2`, fetch that. Failures log to Diagnostics — never silently return an empty list.
 
-10. **Core extension seeding**: repo.json jisme `extensionList` ke har entry me `pkg`, `apk`, `version`, `category`. Ye Settings → Extensions me startup pe seed ho.
+10. **Core extension seeding**: a `repo.json` whose `extensionList` entries each carry `pkg`, `apk`, `version`, `category`. Seeded on startup into Settings → Extensions.
 
-11. **Store browser default sirf list — auto-install nahi**: Install tap pe. Auto-update-on-peak OFF.
+11. **Store browser defaults to a list — no auto-install**: install happens on tap. Auto-update-on-peak OFF.
 
 ---
 
 ## PHASE 3 — CATEGORY SEPARATION (naya UI)
 
-12. **Bottom nav / library tabs**: Anime (Web), Anime (Scraper), Anime (API), Manga, Manhwa, Manhwa 18+, Light Novel. Har section ka apna source list aur grid.
+12. **Bottom nav / library tabs**: Anime (Web), Anime (Scraper), Anime (API), Manga, Manhwa, Manhwa 18+, Light Novel. Each section has its own source list and grid.
 
-13. **Extension Browser me categories alag**: User LN pe click kare to sirf LN extensions dikhein. Section-to-store mapping store metadata se aaye, app code me hardcoded list nahi.
+13. **Extension Browser categories separate**: tapping LN shows only LN extensions. Section-to-store mapping comes from store metadata — not a hardcoded list in app code.
 
 14. **Settings structure**: Appearance → Library & Backup → Extensions → Sources → Playback → Ad blocking → Diagnostics.
 
 ---
 
-## PHASE 4 — ANIME PLAYBACK (teen alag stack)
+## PHASE 4 — ANIME PLAYBACK (three separate stacks)
 
-15. **Web**: pure WebView, zero scraping. `https://` origin (Widevine EME + fullscreen ke liye must). `onShowCustomView` / `onHideCustomView`. Rotation pe survive.
+15. **Web**: pure WebView, zero scraping. Load from an `https://` origin (required for Widevine EME and fullscreen). Handle `onShowCustomView` / `onHideCustomView`. Survive rotation.
 
-16. **Scraper**: m3u8 / HLS extract → Media3 ExoPlayer. Ek extractor fail ho to playback session na mare.
+16. **Scraper**: extract m3u8 / HLS → Media3 ExoPlayer. If one extractor fails, the playback session must not die.
 
-17. **API**: GitHub/DB se URL fetch, seedha player.
+17. **API**: fetch the stream URL from GitHub / the database, hand it straight to the player.
 
-18. **Player me quality select, subtitle track, stream URL copy**.
+18. **Player**: quality select, subtitle track, copy stream URL.
 
 ---
 
 ## PHASE 5 — WEBVIEW ADBLOCK
 
-19. **Network-level block**: `shouldInterceptRequest` se + cosmetic filter list.
+19. **Network-level block**: via `shouldInterceptRequest` plus a cosmetic filter list.
 
-20. **Ad blocker notice dismisser**: Injected JS se, `onPageFinished` pe dobara inject (SPA navigation pe bhi). White page pe graceful fallback, site tode nahi.
+20. **"Using an ad blocker" notice dismisser**: injected JS, re-injected on `onPageFinished` (including SPA navigation). Graceful fallback on a white page; never break the site.
 
 ---
 
 ## PHASE 6 — DATA LAYER
 
-21. **Mihon/Tachiyomi backup import**: AUR export (`.tachibk` compatible), plus Aniyomi format. Round-trip test.
+21. **Mihon/Tachiyomi backup import and export** (`.tachibk` compatible), plus the Aniyomi format. Round-trip test.
 
-22. **AniList + MAL OAuth2 PKCE** (Tenrai/Kitsu ke alawa), read-only scrobble.
+22. **AniList + MAL OAuth2 PKCE** (besides Tenrai/Kitsu), read-only scrobble.
 
-23. **Library GitHub mirror sync** (backup-style) — so sources/metadata user ke liye portable rahin.
+23. **Library GitHub mirror sync** (backup-style) so sources and metadata stay portable for the user.
 
 ---
 
 ## PHASE 7 — QUALITY GATE
 
-24. **Har merge pe report**: cold start pass, 10 launch crash-free, category tabs, install → browse → read → uninstall, backup round-trip, app code me koi source naam nahi, har tile ka route graph me exist karta hai.
+24. **Report on every merge**: cold start pass, 10 launches crash-free, category tabs separate, extension install → browse → read → uninstall, backup round-trip, no source site name in app code, every Discover tile's route exists in the graph.
 
-25. **Har phase ke baad git tag** (v2.0-p1, p2 …) — sirf green pe. Release workflow tab hi dispatch karo jab build green ho.
+25. **Git tag after every phase** (v2.0-p1, p2 …) — only on green. Dispatch the release workflow only when the build is green.
 
-26. **Report har claim ke saath**: "kaunsi command → kya output".
-
----
-
-**Hard NOs**: No backend, no CDN proxy, no content hosting. No compile-time source list. No file-type hacks into another app's APK. No DRM decryption (Widevine as-is only).
-
-**Settings restructure**: Appearance → Library & Backup → Extensions → Sources → Playback → Ad blocking → Diagnostics.
+26. **Every claim comes with evidence**: "which command → what output". No "done" without the output.
 
 ---
 
-**Design guarantee** (fundamental): App khud scrape nahi karta — sources runtime par extension se aate hain. Widevine decrypt nahi hota; playback WebView EME se hota hai. App zero content host karta hai.
+**Hard NOs**: No backend, no CDN proxy, no content hosting. No compile-time source list. No file-type hacks into another app's APK. No DRM decryption (Widevine stays as-is; playback runs through WebView EME).
+
+---
+
+**Design guarantee** (fundamental): The app does not scrape by itself — sources arrive at runtime through extensions. The app hosts zero content. Widevine is not decrypted; playback runs through WebView EME from an `https://` origin. All sources arrive at runtime from user-editable repo URLs. No CDN proxy, no Cloudflare bypass.
