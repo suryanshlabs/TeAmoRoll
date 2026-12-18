@@ -2,7 +2,7 @@
 
 TeAmoRoll is a native Android app (Kotlin, Jetpack Compose, Material 3, Media3, Room, Hilt) for browsing anime metadata, keeping a personal library and watch progress, playing your own video files, and managing manual offline downloads. It is local-first: no accounts, no ads, no analytics, no backend.
 
-Package: `dev.teamoroll.android` · minSdk 26 · target/compile SDK 35 · version 1.3.1 (5)
+Package: `dev.teamoroll.android` · minSdk 26 · target/compile SDK 35 · version 1.4.0-ext.1 (6)
 
 ## Features
 
@@ -16,11 +16,11 @@ Package: `dev.teamoroll.android` · minSdk 26 · target/compile SDK 35 · versio
 - **Library**: watchlist, continue watching, watch history, and local file playback.
 - **Settings**: theme (dark/light/system), Data Saver (default OFF) with max height, Wi-Fi-only downloads, connections per download, simultaneous episode downloads, autoplay next, preferred audio/subtitle language, seek interval (5/10/15/30/60 seconds, default 10) for player skip buttons and double-tap seeking, double-tap seeking enable/disable (default on), download folder picker, Manage sources, storage info, per-category cache usage (MB) with confirmed clearing for image cache, temporary files and metadata cache (downloads and library data are kept), and **Error & Logs**.
 - **Error & Logs**: structured local diagnostics from app crashes, metadata/search failures, network/HTTP errors, playback and HLS/DASH errors, provider failures, downloads, cache/storage and database/DataStore errors. Filter by category, expand a sanitized stack trace, copy the latest error, recent logs or a full diagnostic report, and clear logs after confirmation. Secrets, tokens, private paths and URL query values are redacted. See [docs/DIAGNOSTICS.md](docs/DIAGNOSTICS.md).
-- **Experimental playback test streams**: Settings → Manage sources has a separate **Experimental playback sources** section, off by default. It lists legal public HLS/DASH test streams (not anime) for testing Media3 playback, seeking, buffering and error handling. Each source can be enabled/disabled separately. No anime scraper or unlicensed stream source is added.
+- **Experimental playback test streams**: Settings → Manage sources has a separate **Experimental playback sources** section, off by default. It lists legal public HLS/DASH test streams (not anime) for testing Media3 playback, seeking, buffering and error handling. Each source can be enabled/disabled separately.
 
 ## Design
 
-- **Sources from runtime extensions.** All streams come from user‑edited repo URLs at runtime. Widevine decrypt nahi hota; playback use WebView EME. No scraping, no DRM bypass, no CDN proxy.
+- **Sources from runtime extensions.** All streams come from user‑edited repo URLs at runtime. App khud scrape nahi karta — sources runtime par extension se aate hain. Widevine decrypt nahi hota; playback WebView EME se hota hai. App zero content host karta hai.
 - **Kitsu terms caveat.** Kitsu allows personal non-commercial use and states that API use is subject to separate terms available on request. TeAmoRoll uses public read-only GETs without an account and lets you turn Kitsu off in Manage libraries. Read [docs/PROVIDERS.md](docs/PROVIDERS.md).
 - **Release signing requires your own key.** No key or password is in the repository. Without the `TEAMO_*` signing secrets, the release APK is unsigned.
 - **Branding**: the launcher icon, adaptive icon, Android 12+ splash screen and in-app logo use the approved TeAmoRoll logo mark (deep purple tile, cream profile silhouette, coral film strip). App name TeAmoRoll, application ID and package remain `dev.teamoroll.android`.
