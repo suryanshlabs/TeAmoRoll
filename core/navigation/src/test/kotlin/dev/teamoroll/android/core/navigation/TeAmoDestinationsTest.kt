@@ -52,8 +52,9 @@ class TeAmoDestinationsTest {
     @Test
     fun everyDiscoverTileCategoryHasAConcreteRoute() {
         val expected = listOf(
-            "watch", "read", "manga", "manhwa", "manhua",
-            "webtoon", "comics", "light-novel", "web", "live-tv",
+            "watch", "read", "manga", "manhwa", "manhwa-18", "manhua",
+            "webtoon", "comics", "light-novel", "web", "anime-web",
+            "anime-scraper", "anime-api", "live-tv",
         )
         assertEquals(expected, TeAmoDestinations.CATEGORY_IDS)
         assertEquals(expected.size, TeAmoDestinations.CATEGORY_IDS.toSet().size)

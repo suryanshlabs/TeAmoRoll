@@ -55,3 +55,5 @@ include(":feature:player")
 include(":feature:downloads")
 include(":feature:library")
 include(":feature:settings")
+
+include(":extensions:core")

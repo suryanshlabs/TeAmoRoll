@@ -12,6 +12,7 @@ import dev.teamoroll.android.domain.extension.ContentCategory
 import dev.teamoroll.android.domain.extension.ExtensionPackage
 import dev.teamoroll.android.domain.extension.ExtensionRepository
 import dev.teamoroll.android.domain.extension.ExtensionStatus
+import dev.teamoroll.android.domain.extension.ExtensionStoreEntry
 import dev.teamoroll.android.domain.extension.SourceEntry
 import java.io.IOException
 import java.util.zip.GZIPInputStream
@@ -20,9 +21,80 @@ import java.util.zip.GZIPInputStream
 class ExtensionDataCorruptionException(message: String, cause: Throwable? = null) : IOException(message, cause)
 
 /** Explicit JSON codec for extension persistence. */
+data class ParsedStore(
+    val repo: ExtensionRepository?,
+    val entries: List<ExtensionStoreEntry>,
+)
+
 class ExtensionDataCodec(private val gson: Gson = Gson()) {
 
     fun encodeRepositories(repositories: List<ExtensionRepository>): String = gson.toJson(repositories)
+
+    fun encodeStoreEntries(entries: List<ExtensionStoreEntry>): String = gson.toJson(entries)
+
+    /**
+     * Parse a `repo.json` document. The object may carry `extensionList`
+     * entries with `pkg`, `apk`, `version`, `category`, `badgeLabel`, `indexV2`
+     * and `sha256`. Throws [ExtensionDataCorruptionException] on invalid JSON.
+     */
+    fun decodeStoreEntries(json: String): ParsedStore {
+        val obj = parseObjectOrThrow(json)
+        val repoId = obj.string("id")?.trim().orEmpty().ifBlank { "teamoroll-core" }
+        val repoUrl = obj.string("url")?.trim().orEmpty()
+        val repo = if (repoUrl.isNotEmpty()) {
+            ExtensionRepository(
+                id = repoId,
+                url = repoUrl,
+                signingKeyHashes = obj.stringSet("signingKeyHashes"),
+            )
+        } else {
+            null
+        }
+        val list = obj.get("extensionList")?.takeIf { it.isJsonArray }?.asJsonArray
+            ?: throw ExtensionDataCorruptionException("repo.json has no extensionList array.")
+        val entries = list.mapNotNull { element ->
+            val item = element.asObjectOrNull() ?: return@mapNotNull null
+            val pkg = item.string("pkg")?.trim().orEmpty()
+            val apk = item.string("apk")?.trim().orEmpty()
+            if (pkg.isEmpty() || apk.isEmpty()) return@mapNotNull null
+            ExtensionStoreEntry(
+                pkg = pkg,
+                name = item.string("name")?.trim().orEmpty().ifBlank { pkg },
+                apkUrl = apk,
+                version = item.string("version")?.trim().orEmpty(),
+                versionCode = item.long("versionCode") ?: 0L,
+                category = item.string("category")?.trim().orEmpty().ifBlank { "all" },
+                badgeLabel = item.string("badgeLabel")?.trim().orEmpty(),
+                indexV2 = item.string("indexV2")?.trim().orEmpty(),
+                sha256 = item.string("sha256")?.trim().orEmpty(),
+                repositoryId = repoId,
+            )
+        }
+        return ParsedStore(repo = repo, entries = entries)
+    }
+
+    fun decodeStoreEntriesStored(json: String?): List<ExtensionStoreEntry> {
+        if (json.isNullOrBlank()) return emptyList()
+        val array = parseArray(json)
+        return array.mapNotNull { element ->
+            val item = element.asObjectOrNull() ?: return@mapNotNull null
+            val pkg = item.string("pkg")?.trim().orEmpty()
+            val apk = item.string("apkUrl")?.trim().orEmpty()
+            if (pkg.isEmpty() || apk.isEmpty()) return@mapNotNull null
+            ExtensionStoreEntry(
+                pkg = pkg,
+                name = item.string("name")?.trim().orEmpty().ifBlank { pkg },
+                apkUrl = apk,
+                version = item.string("version")?.trim().orEmpty(),
+                versionCode = item.long("versionCode") ?: 0L,
+                category = item.string("category")?.trim().orEmpty().ifBlank { "all" },
+                badgeLabel = item.string("badgeLabel")?.trim().orEmpty(),
+                indexV2 = item.string("indexV2")?.trim().orEmpty(),
+                sha256 = item.string("sha256")?.trim().orEmpty(),
+                repositoryId = item.string("repositoryId")?.trim().orEmpty(),
+            )
+        }
+    }
 
     fun encodePackages(packages: List<ExtensionPackage>): String = gson.toJson(packages)
 

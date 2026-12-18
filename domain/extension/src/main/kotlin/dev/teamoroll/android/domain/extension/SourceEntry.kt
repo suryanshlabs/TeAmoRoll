@@ -11,6 +11,10 @@ data class SourceEntry(
     val name: String,
     val categories: Set<ContentCategory>,
     val extensionPackageId: String,
+    val lang: String = "",
+    val versionId: Int = 0,
+    val baseUrl: String = "",
+    val extensionVersion: String = "",
 )
 
 /** True when the source appears in the given category. */

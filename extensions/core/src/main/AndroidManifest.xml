@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+
+    <uses-permission android:name="android.permission.INTERNET" />
+
+    <application
+        android:label="TeAmo Core Extension"
+        android:hasCode="true">
+
+        <!-- Entry point the TeAmoRoll runtime reads. No class name is guessed. -->
+        <meta-data
+            android:name="teamoroll.extension.CLASS"
+            android:value="dev.teamoroll.extension.core.CoreSourceFactory" />
+
+        <!-- Extension library contract metadata. -->
+        <meta-data
+            android:name="tachiyomix.extensionLib"
+            android:value="1.6" />
+    </application>
+
+</manifest>

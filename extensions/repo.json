@@ -1,0 +1,18 @@
+{
+  "id": "teamoroll-core",
+  "name": "TeAmoRoll Core Repository",
+  "url": "https://github.com/suryanshlabs/TeAmoRoll/releases/latest/download/repo.json",
+  "extensionList": [
+    {
+      "pkg": "dev.teamoroll.extension.core",
+      "name": "TeAmo Core",
+      "apk": "https://github.com/suryanshlabs/TeAmoRoll/releases/latest/download/teamo-core-extension-1.0.0.apk",
+      "version": "lib-1.0.0",
+      "versionCode": 1,
+      "category": "all",
+      "badgeLabel": "Core",
+      "indexV2": "https://github.com/suryanshlabs/TeAmoRoll/releases/latest/download/repo.json",
+      "sha256": "b8b932f2c0d98622d839a946bb0190f526cd433258a576f3456d92b1c1552497"
+    }
+  ]
+}

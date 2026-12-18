@@ -69,6 +69,24 @@ data class ExtensionSourceUi(
     val installing: Boolean,
 )
 
+data class ExtensionStoreUi(
+    val pkg: String,
+    val name: String,
+    val version: String,
+    val category: String,
+    val badgeLabel: String,
+    val installed: Boolean,
+    val installing: Boolean,
+    val untrusted: Boolean,
+)
+
+data class InstalledExtensionUi(
+    val packageName: String,
+    val versionName: String,
+    val status: String,
+    val sourceCount: Int,
+)
+
 data class ExtensionCategoryUi(
     val category: ContentCategory,
     val label: String,
@@ -98,10 +116,12 @@ data class SettingsUiState(
     val cacheMessage: String? = null,
     val message: String? = null,
     val extensionCategories: List<ExtensionCategoryUi> = emptyList(),
+    val storeEntries: List<ExtensionStoreUi> = emptyList(),
+    val installedExtensions: List<InstalledExtensionUi> = emptyList(),
     val installingExtensionPackages: Set<String> = emptySet(),
     val extensionError: String? = null,
-    /** No real Mihon extension loader is connected in this build. */
-    val extensionLoaderConnected: Boolean = false,
+    /** The extension runtime is connected: APKs load through the class loader. */
+    val extensionLoaderConnected: Boolean = true,
 ) {
     val catalogSources: List<ProviderInfo>
         get() = providers.filter { it.available }
@@ -123,6 +143,7 @@ private data class ExtensionDataState(
     val repositories: List<ExtensionRepository> = emptyList(),
     val packages: List<ExtensionPackage> = emptyList(),
     val sourceEntries: List<SourceEntry> = emptyList(),
+    val storeEntries: List<dev.teamoroll.android.domain.extension.ExtensionStoreEntry> = emptyList(),
 )
 
 private data class BaseSettingsState(
@@ -185,8 +206,9 @@ class SettingsViewModel @Inject constructor(
         extensionCatalogRepository.repositories,
         extensionCatalogRepository.installedPackages,
         extensionCatalogRepository.sourceEntries,
-    ) { repositories, packages, sources ->
-        ExtensionDataState(repositories = repositories, packages = packages, sourceEntries = sources)
+        extensionCatalogRepository.storeEntries,
+    ) { repositories, packages, sources, store ->
+        ExtensionDataState(repositories = repositories, packages = packages, sourceEntries = sources, storeEntries = store)
     }
 
     private val baseState: Flow<BaseSettingsState> = combine(
@@ -227,8 +249,18 @@ class SettingsViewModel @Inject constructor(
             cacheMessage = extra.cacheMessage,
             message = extra.message,
             extensionCategories = buildExtensionCategories(extensionState, extra.installingExtensionPackages),
+            storeEntries = buildStoreEntries(extensionState, extra.installingExtensionPackages),
+            installedExtensions = extensionState.packages.map { pkg ->
+                InstalledExtensionUi(
+                    packageName = pkg.packageName,
+                    versionName = pkg.versionName,
+                    status = pkg.status.name,
+                    sourceCount = extensionState.sourceEntries.count { it.extensionPackageId == pkg.packageName },
+                )
+            },
             installingExtensionPackages = extra.installingExtensionPackages,
             extensionError = extra.extensionError,
+            extensionLoaderConnected = true,
         )
     }.stateIn(
         viewModelScope,
@@ -281,21 +313,23 @@ class SettingsViewModel @Inject constructor(
         }
         viewModelScope.launch {
             var failedPackage: String? = null
+            var failureMessage: String? = null
             for (packageName in targets) {
                 val result = extensionCatalogRepository.installPackage(packageName)
                 if (result.isFailure) {
                     failedPackage = packageName
+                    failureMessage = result.exceptionOrNull()?.message ?: "Unknown error."
                     break
                 }
             }
             extras.update { state ->
                 state.copy(
                     installingExtensionPackages = state.installingExtensionPackages - targets.toSet(),
-                    extensionError = failedPackage?.let {
-                        "Could not install extension package. No compatible extension loader is connected in this build."
+                    extensionError = failedPackage?.let { pkg ->
+                        "Could not install $pkg: ${failureMessage ?: "unknown error"}"
                     },
                     message = if (failedPackage == null) {
-                        "Extension installation finished."
+                        "Extension installed. Its sources are now available in their categories."
                     } else {
                         state.message
                     },
@@ -304,8 +338,67 @@ class SettingsViewModel @Inject constructor(
         }
     }
 
+    fun installExtensionFromBytes(bytes: ByteArray, fileName: String) {
+        if (extras.value.installingExtensionPackages.isNotEmpty()) return
+        extras.update { it.copy(installingExtensionPackages = it.installingExtensionPackages + fileName, extensionError = null) }
+        viewModelScope.launch {
+            val result = extensionCatalogRepository.installFromApk(bytes, fileName)
+            extras.update { state ->
+                state.copy(
+                    installingExtensionPackages = state.installingExtensionPackages - fileName,
+                    extensionError = result.exceptionOrNull()?.let { "Could not install from file: ${it.message ?: "invalid APK"}" },
+                    message = result.getOrNull()?.let { pkg -> "Installed $pkg from file." } ?: state.message,
+                )
+            }
+        }
+    }
+
+    fun uninstallExtension(packageName: String) {
+        viewModelScope.launch {
+            val result = extensionCatalogRepository.uninstallPackage(packageName)
+            extras.update { state ->
+                state.copy(
+                    extensionError = result.exceptionOrNull()?.let { "Could not uninstall $packageName: ${it.message}" },
+                    message = if (result.isSuccess) "Uninstalled $packageName." else state.message,
+                )
+            }
+        }
+    }
+
+    fun refreshExtensionStore() {
+        viewModelScope.launch {
+            val result = extensionCatalogRepository.refreshStore(STORE_REPO_URL)
+            extras.update { state ->
+                state.copy(
+                    extensionError = result.exceptionOrNull()?.let { "Could not refresh store: ${it.message}" },
+                    message = result.getOrNull()?.let { "Store refreshed: $it package(s)." } ?: state.message,
+                )
+            }
+        }
+    }
+
     fun clearExtensionError() {
         extras.update { it.copy(extensionError = null) }
+    }
+
+    private fun buildStoreEntries(
+        data: ExtensionDataState,
+        installing: Set<String>,
+    ): List<ExtensionStoreUi> {
+        val installed = data.packages.associateBy { it.packageName }
+        return data.storeEntries.map { entry ->
+            val pkg = installed[entry.pkg]
+            ExtensionStoreUi(
+                pkg = entry.pkg,
+                name = entry.name,
+                version = entry.version,
+                category = entry.category,
+                badgeLabel = entry.badgeLabel,
+                installed = pkg != null,
+                installing = entry.pkg in installing,
+                untrusted = pkg?.status == dev.teamoroll.android.domain.extension.ExtensionStatus.UNTRUSTED,
+            )
+        }
     }
 
     private fun buildExtensionCategories(
@@ -350,13 +443,11 @@ class SettingsViewModel @Inject constructor(
         }
     }
 
-    private fun categoryLabel(category: ContentCategory): String = when (category) {
-        ContentCategory.MANGA -> "Manga"
-        ContentCategory.MANHWA -> "Manhwa"
-        ContentCategory.MANHUA -> "Manhua"
-        ContentCategory.WEBTOON -> "Webtoon"
-        ContentCategory.COMICS -> "Comics"
-        ContentCategory.LIGHT_NOVEL -> "Light Novel"
+    private fun categoryLabel(category: ContentCategory): String = category.label
+
+    companion object {
+        const val STORE_REPO_URL =
+            "https://github.com/suryanshlabs/TeAmoRoll/releases/latest/download/repo.json"
     }
 
     fun chooseDirectory(uri: String) {

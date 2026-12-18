@@ -95,6 +95,43 @@ class ExtensionDataCodecTest {
     }
 
     @Test
+    fun `repo json store entries parse with metadata`() {
+        val json = """
+            {
+              "id": "teamoroll-core",
+              "name": "TeAmoRoll Core Repository",
+              "url": "https://example.org/releases/latest/download/repo.json",
+              "extensionList": [
+                {
+                  "pkg": "dev.teamoroll.extension.core",
+                  "name": "TeAmo Core",
+                  "apk": "https://example.org/releases/latest/download/teamo-core-extension-1.0.0.apk",
+                  "version": "lib-1.0.0",
+                  "versionCode": 1,
+                  "category": "all",
+                  "badgeLabel": "Core",
+                  "indexV2": "https://example.org/releases/latest/download/repo.json",
+                  "sha256": "abc123"
+                },
+                {"pkg": "missing.apk"}
+              ]
+            }
+        """.trimIndent()
+        val parsed = codec.decodeStoreEntries(json)
+        assertEquals("teamoroll-core", parsed.repo?.id)
+        assertEquals(1, parsed.entries.size)
+        val entry = parsed.entries.first()
+        assertEquals("dev.teamoroll.extension.core", entry.pkg)
+        assertEquals("TeAmo Core", entry.name)
+        assertEquals("lib-1.0.0", entry.version)
+        assertEquals(1L, entry.versionCode)
+        assertEquals("all", entry.category)
+        assertEquals("Core", entry.badgeLabel)
+        assertEquals("abc123", entry.sha256)
+        assertEquals(entry, codec.decodeStoreEntriesStored(codec.encodeStoreEntries(listOf(entry))).first())
+    }
+
+    @Test
     fun `blank stored value is an empty list`() {
         assertTrue(codec.decodePackages(null).isEmpty())
         assertTrue(codec.decodePackages("").isEmpty())

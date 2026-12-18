@@ -24,6 +24,7 @@ object TeAmoDestinations {
     const val LICENSES = "settings/licenses"
     const val MANAGED_LIBRARIES = "settings/libraries"
     const val MANAGED_SOURCES = "settings/sources"
+    const val EXTENSIONS = "settings/extensions"
 
     // Feature routes
     const val SEARCH_ROUTE = "discover/search?query={query}"
@@ -41,21 +42,32 @@ object TeAmoDestinations {
     const val CATEGORY_WEB = "web"
     const val CATEGORY_LIVE_TV = "live-tv"
 
+    const val CATEGORY_MANHWA_18 = "manhwa-18"
+    const val CATEGORY_ANIME_WEB = "anime-web"
+    const val CATEGORY_ANIME_SCRAPER = "anime-scraper"
+    const val CATEGORY_ANIME_API = "anime-api"
+
     val CATEGORY_IDS: List<String> = listOf(
         CATEGORY_WATCH,
         CATEGORY_READ,
         CATEGORY_MANGA,
         CATEGORY_MANHWA,
+        CATEGORY_MANHWA_18,
         CATEGORY_MANHUA,
         CATEGORY_WEBTOON,
         CATEGORY_COMICS,
         CATEGORY_LIGHT_NOVEL,
         CATEGORY_WEB,
+        CATEGORY_ANIME_WEB,
+        CATEGORY_ANIME_SCRAPER,
+        CATEGORY_ANIME_API,
         CATEGORY_LIVE_TV,
     )
     const val DETAILS_ROUTE = "anime/{animeId}"
     const val PLAYER_ROUTE = "player/{animeId}/{episode}"
     const val LOCAL_PLAYER_ROUTE = "player/local?uri={uri}&title={title}"
+    const val CATEGORY_SOURCES_ROUTE = "sources/{category}"
+    const val SOURCE_BROWSE_ROUTE = "source/{sourceId}?category={category}"
     const val WEB_BROWSER_ROUTE = "web/browser"
     const val WEB_SEARCH_ROUTE = "web/search"
     const val DNS_PRIVACY_ROUTE = "more/dns-privacy"
@@ -67,6 +79,7 @@ object TeAmoDestinations {
     const val ARG_URI = "uri"
     const val ARG_TITLE = "title"
     const val ARG_URL = "url"
+    const val ARG_SOURCE_ID = "sourceId"
 
     val bottomDestinations: List<String> = listOf(HOME, DISCOVER, LIBRARY, DOWNLOADS, MORE)
 
@@ -89,6 +102,11 @@ object TeAmoDestinations {
         if (query.isNullOrBlank()) DISCOVER else "discover/search?query=${encode(query)}"
 
     fun discoverCategory(category: String): String = "discover/category/${encode(category)}"
+
+    fun categorySources(category: String): String = "sources/${encode(category)}"
+
+    fun sourceBrowse(sourceId: String, category: String): String =
+        "source/${encode(sourceId)}?category=${encode(category)}"
 
     /** Concrete NavHost route for a Discover category id. */
     fun categoryRoute(categoryId: String): String =

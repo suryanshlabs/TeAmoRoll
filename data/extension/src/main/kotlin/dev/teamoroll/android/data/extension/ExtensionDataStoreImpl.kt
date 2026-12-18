@@ -11,6 +11,7 @@ import dev.teamoroll.android.core.diagnostics.Diagnostics
 import dev.teamoroll.android.domain.extension.ExtensionDataStore
 import dev.teamoroll.android.domain.extension.ExtensionPackage
 import dev.teamoroll.android.domain.extension.ExtensionRepository
+import dev.teamoroll.android.domain.extension.ExtensionStoreEntry
 import dev.teamoroll.android.domain.extension.SourceEntry
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.catch
@@ -30,6 +31,7 @@ class ExtensionDataStoreImpl @Inject constructor(
         val REPOSITORIES = stringPreferencesKey("ext_repositories")
         val INSTALLED_PACKAGES = stringPreferencesKey("ext_installed_packages")
         val SOURCE_ENTRIES = stringPreferencesKey("ext_source_entries")
+        val STORE_ENTRIES = stringPreferencesKey("ext_store_entries")
         val REPOSITORIES_BACKUP = stringPreferencesKey("ext_repositories_corrupt_backup")
         val INSTALLED_PACKAGES_BACKUP = stringPreferencesKey("ext_installed_packages_corrupt_backup")
         val SOURCE_ENTRIES_BACKUP = stringPreferencesKey("ext_source_entries_corrupt_backup")
@@ -60,6 +62,17 @@ class ExtensionDataStoreImpl @Inject constructor(
 
     override val sourceEntries: Flow<List<SourceEntry>>
         get() = rawData.map { prefs -> decode("source entries", prefs[Keys.SOURCE_ENTRIES]) { codec.decodeSourceEntries(it) } }
+
+    override val storeEntries: Flow<List<ExtensionStoreEntry>>
+        get() = rawData.map { prefs -> decode("store entries", prefs[Keys.STORE_ENTRIES]) { codec.decodeStoreEntriesStored(it) } }
+
+    override suspend fun saveStoreEntries(entries: List<ExtensionStoreEntry>) {
+        writeMutex.withLock {
+            dataStore.edit { prefs ->
+                prefs[Keys.STORE_ENTRIES] = codec.encodeStoreEntries(entries)
+            }
+        }
+    }
 
     /** Decode a stored JSON string using the provided decoder; on corruption log and return empty list. */
     private fun <T> decode(label: String, json: String?, decoder: (String?) -> List<T>): List<T> {
@@ -192,6 +205,8 @@ class ExtensionDataStoreImpl @Inject constructor(
             }
         }
     }
+
+    override suspend fun fetchBytes(url: String): ByteArray? = fetchBytesFromUrl(url)
 
     /** Fetch raw bytes from a URL. Gzip detection happens on the bytes. */
     private suspend fun fetchBytesFromUrl(url: String): ByteArray? {

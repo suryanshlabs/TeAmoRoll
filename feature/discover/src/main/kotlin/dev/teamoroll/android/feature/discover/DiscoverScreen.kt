@@ -407,16 +407,19 @@ private enum class DiscoverCategories(
     val label: String,
     val icon: ImageVector,
 ) {
-    WATCH(TeAmoDestinations.CATEGORY_WATCH, "Watch", Icons.Outlined.Phone),
+    WATCH(TeAmoDestinations.CATEGORY_WATCH, "Anime (Scraper)", Icons.Outlined.Phone),
     READ(TeAmoDestinations.CATEGORY_READ, "Read", Icons.Outlined.MenuBook),
     MANGA(TeAmoDestinations.CATEGORY_MANGA, "Manga", Icons.Outlined.MenuBook),
     MANHWA(TeAmoDestinations.CATEGORY_MANHWA, "Manhwa", Icons.Outlined.MenuBook),
+    MANHWA_18(TeAmoDestinations.CATEGORY_MANHWA_18, "Manhwa 18+", Icons.Outlined.MenuBook),
     MANHUA(TeAmoDestinations.CATEGORY_MANHUA, "Manhua", Icons.Outlined.MenuBook),
     WEBTOON(TeAmoDestinations.CATEGORY_WEBTOON, "Webtoon", Icons.Outlined.PhotoCamera),
     COMICS(TeAmoDestinations.CATEGORY_COMICS, "Comics", Icons.Outlined.MenuBook),
     LIGHT_NOVEL(TeAmoDestinations.CATEGORY_LIGHT_NOVEL, "Light Novel", Icons.Outlined.MenuBook),
-    WEB(TeAmoDestinations.CATEGORY_WEB, "Websites", Icons.Outlined.Web),
-    LIVE_TV(TeAmoDestinations.CATEGORY_LIVE_TV, "Live TV", Icons.Outlined.Phone),
+    WEB(TeAmoDestinations.CATEGORY_WEB, "Anime (Web)", Icons.Outlined.Web),
+    ANIME_SCRAPER(TeAmoDestinations.CATEGORY_ANIME_SCRAPER, "Anime (Scraper)", Icons.Outlined.Phone),
+    ANIME_API(TeAmoDestinations.CATEGORY_ANIME_API, "Anime (API)", Icons.Outlined.Phone),
+    LIVE_TV(TeAmoDestinations.CATEGORY_LIVE_TV, "Anime (API)", Icons.Outlined.Phone),
     ;
 
     companion object {
