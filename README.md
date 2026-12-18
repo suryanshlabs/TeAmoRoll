@@ -20,7 +20,7 @@ Package: `dev.teamoroll.android` · minSdk 26 · target/compile SDK 35 · versio
 
 ## Design
 
-- **No in-app anime streaming source is bundled.** TeAmoRoll does not scrape sites, add unlicensed stream aggregators, or bypass DRM. No CDN proxy, no Cloudflare bypass, no content hosting. All sources arrive at runtime from user-editable repo URLs. The metadata registry and the authorised playback registry are completely separate.
+- **Sources from runtime extensions.** All streams come from user‑edited repo URLs at runtime. Widevine decrypt nahi hota; playback use WebView EME. No scraping, no DRM bypass, no CDN proxy.
 - **Kitsu terms caveat.** Kitsu allows personal non-commercial use and states that API use is subject to separate terms available on request. TeAmoRoll uses public read-only GETs without an account and lets you turn Kitsu off in Manage libraries. Read [docs/PROVIDERS.md](docs/PROVIDERS.md).
 - **Release signing requires your own key.** No key or password is in the repository. Without the `TEAMO_*` signing secrets, the release APK is unsigned.
 - **Branding**: the launcher icon, adaptive icon, Android 12+ splash screen and in-app logo use the approved TeAmoRoll logo mark (deep purple tile, cream profile silhouette, coral film strip). App name TeAmoRoll, application ID and package remain `dev.teamoroll.android`.

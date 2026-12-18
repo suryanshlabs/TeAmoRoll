@@ -21,8 +21,8 @@ android {
     namespace = "dev.teamoroll.android"
     defaultConfig {
         applicationId = "dev.teamoroll.android"
-        versionCode = 5
-        versionName = "1.3.1"
+        versionCode = 6
+        versionName = "1.4.0-ext.1"
         vectorDrawables { useSupportLibrary = true }
     }
     signingConfigs {

@@ -96,4 +96,4 @@ These rules are binding for every change in the TeAmoRoll repository.
 
 ---
 
-**Design guarantee** (fundamental): No in-app anime streaming source is bundled / does not scrape / does not bypass DRM. All sources arrive at runtime from user-editable repo URLs. No CDN proxy, no Cloudflare bypass, no content hosting.
+**Design guarantee** (fundamental): No in-app anime streaming source is bundled / does not scrape / does not bypass DRM. Sources arrive at runtime from user-editable repo URLs only. Widevine decrypt nahi hota; playback use WebView EME. No CDN proxy, no Cloudflare bypass, no content hosting.
