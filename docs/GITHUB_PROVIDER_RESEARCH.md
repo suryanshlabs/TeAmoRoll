@@ -2,7 +2,7 @@
 
 Research date: 2026-12-16 (stance updated 2026-12-18)
 
-> **Current stance (v1.4.0-ext):** TeAmoRoll is a shell that hosts zero content. Anime playback runs through runtime sources in three separate stacks: WebView sites, scraper sources (HLS to Media3) and API sources. Reading runs through the Mihon-compatible extension runtime. Extension repositories are user-editable URLs; categories are separate and install happens on user tap. No source site name is hardcoded in app code. Widevine is never decrypted; playback uses WebView EME. Cloudflare bypass, content hosting and CDN proxying are not allowed. The sections below are the historical research record; older "no scraping" lines describe the pre-extension state.
+> **Current stance (v1.4.0-ext):** TeAmoRoll is a shell that hosts zero content. Anime playback runs through runtime sources in three separate stacks: WebView sites, scraper sources (HLS to Media3) and API sources. Reading runs through the Mihon-compatible extension runtime. Extension repositories are user-editable URLs; categories are separate and install happens on user tap. No source site name is hardcoded in app code. Widevine is never decrypted; playback uses WebView EME. Cloudflare bypass, content hosting and CDN proxying are not allowed. The sections below are the historical research record; older lines about the pre-extension policy describe the earlier state.
 
 This document records research on public GitHub repositories that were considered as sources for anime catalogue data or playback/streaming APIs for TeAmoRoll.
 
