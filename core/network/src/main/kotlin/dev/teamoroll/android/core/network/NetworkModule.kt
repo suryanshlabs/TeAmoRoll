@@ -39,7 +39,6 @@ object NetworkModule {
     const val GITHUB_BASE_URL = "https://api.github.com/"
     const val TENRAI_THROTTLE_MS = 500L
     const val KITSU_THROTTLE_MS = 1000L
-    const val GITHUB_THROTTLE_MS = 1000L
     const val USER_AGENT = "TeAmoRoll/1.1 (personal Android app)"
 
     private fun baseClientBuilder(accept: String = "application/json"): OkHttpClient.Builder = OkHttpClient.Builder()
@@ -86,12 +85,16 @@ object NetworkModule {
         .addInterceptor(RequestThrottleInterceptor(KITSU_THROTTLE_MS))
         .build()
 
-    /** GitHub publishes 60 unauthenticated REST requests per hour; stay at one request per second. */
+    /**
+     * GitHub publishes 60 unauthenticated REST requests per hour. A one-second
+     * gap does not make that quota safe, so the provider uses persisted
+     * X-RateLimit-* / Retry-After state, conditional ETag checks, and a refresh
+     * interval. Release assets come from the returned download URL.
+     */
     @Provides
     @Singleton
     @GitHubClient
     fun provideGitHubClient(): OkHttpClient = baseClientBuilder("application/vnd.github+json")
-        .addInterceptor(RequestThrottleInterceptor(GITHUB_THROTTLE_MS))
         .build()
 
     @Provides
@@ -114,12 +117,7 @@ object NetworkModule {
 
     @Provides
     @Singleton
-    fun provideGitHubApi(@GitHubClient client: OkHttpClient): GitHubApi = Retrofit.Builder()
-        .baseUrl(GITHUB_BASE_URL)
-        .client(client)
-        .addConverterFactory(GsonConverterFactory.create())
-        .build()
-        .create(GitHubApi::class.java)
+    fun provideGitHubApi(@GitHubClient client: OkHttpClient): GitHubApi = OkHttpGitHubApi(client)
 
     @Provides
     @Singleton

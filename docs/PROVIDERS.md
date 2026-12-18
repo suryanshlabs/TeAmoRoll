@@ -27,12 +27,16 @@ Metadata catalogues and streaming/playback providers are separate registries:
 
 ## Metadata: GitHub Anime Database (experimental, off by default)
 
-- Repository: https://github.com/cedya77/anime-offline-database (ODbL v1.0 + DbCL v1.0).
+- Repository: https://github.com/cedya77/anime-offline-database, continuing the archived https://github.com/manami-project/anime-offline-database.
+- Licence: ODbL v1.0 + DbCL v1.0. Attribution must name both projects. Share-alike applies to any redistributed or modified database. See [OPEN_SOURCE_LICENSES.md](OPEN_SOURCE_LICENSES.md).
 - Documented API: GitHub REST API `GET https://api.github.com/repos/cedya77/anime-offline-database/releases/latest` (public, unauthenticated, 60 requests/hour). No GitHub token is embedded.
-- Asset: `anime-offline-database-minified.json` from the latest release (verified release `2026-50`, 2026-12-13, 61,585,427 bytes; asset URL returns HTTP 302 to the release asset CDN).
+- Asset: `anime-offline-database.jsonl` from the latest release (verified release `2026-50`, 2026-12-13, 61,585,415 bytes; the repository also publishes a zstd variant, which is not used because the project has no verified Android zstd decoder).
 - Implementation: native metadata adapter in `data:catalog/GitHubAnimeDatabaseProvider.kt` behind `AnimeMetadataProvider` (not an APK extension). It is **metadata only**: no streaming or playback links.
-- Behaviour: OFF by default (`defaultEnabled = false`). Disabled means zero requests. When ON, it loads the latest release and parses the JSON with a streaming reader into a compact in-memory index cached for 24 hours; pagination is local; 403/429 with `X-RateLimit-Remaining: 0`, 503 and network errors show clear messages.
-- Attribution and licence link are shown in Manage Sources. Because the database is a 61 MB static asset, this is labelled experimental for low-memory devices.
+- Storage: the JSONL asset is streamed line by line into a disk-backed Room index (`github_anime_entries`, `github_anime_meta`, schema version 2). Search, filters and pagination run as SQL `LIMIT/OFFSET` queries on disk. The full dataset is never loaded into RAM. A new download writes a new generation; the old generation stays active until commit. Failed or cancelled downloads discard staging rows and keep the old cache. Entries without a MyAnimeList, AniList or Kitsu source ID are skipped because TeAmoRoll needs a stable provider ID (the `2026-50` asset parsed to 34,294 usable entries out of 38,744 anime lines in a JVM smoke check).
+- Rate limits: the provider persists `X-RateLimit-Remaining`, `X-RateLimit-Reset` and `Retry-After` state. An exhausted quota or active backoff blocks requests before any network call. Release checks send `If-None-Match` with the saved ETag and accept HTTP 304. A new check runs at most once every 6 hours; a release tag equal to the local tag reuses the local index without downloading. No fixed one-request-per-second delay is treated as a quota.
+- Offline: when a local generation exists, a failed or rate-limited refresh returns the local data and backs off for another refresh interval. Without a local copy, the provider returns a clear connection or rate-limit error.
+- OFF by default (`defaultEnabled = false`). Disabled means zero requests; late results from a provider disabled mid-request are dropped by the catalogue repository.
+- Attribution, licence link and share-alike terms are shown in **Manage sources** and **Settings → About → Open source licences**.
 - Source: [docs/GITHUB_PROVIDER_RESEARCH.md](GITHUB_PROVIDER_RESEARCH.md).
 
 ## AniList (disabled and removed)

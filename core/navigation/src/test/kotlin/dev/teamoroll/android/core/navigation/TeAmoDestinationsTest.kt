@@ -33,6 +33,7 @@ class TeAmoDestinationsTest {
         assertEquals("settings/sources", TeAmoDestinations.MANAGED_SOURCES)
         assertEquals("settings/logs", TeAmoDestinations.DIAGNOSTICS)
         assertEquals("settings/libraries", TeAmoDestinations.MANAGED_LIBRARIES)
+        assertEquals("settings/licenses", TeAmoDestinations.LICENSES)
     }
 
     @Test

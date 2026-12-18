@@ -243,3 +243,55 @@ data class UserPreferenceEntity(
     val key: String,
     val value: String,
 )
+
+/**
+ * One compact row of the optional GitHub anime dataset.
+ * Rows are written in generations so a new download never overwrites a
+ * working local copy until parsing and insertion have completed.
+ */
+@Entity(
+    tableName = "github_anime_entries",
+    primaryKeys = ["generation", "id"],
+    indices = [
+        Index(value = ["generation", "score"], name = "index_github_anime_entries_generation_score"),
+        Index(value = ["generation", "year"], name = "index_github_anime_entries_generation_year"),
+        Index(value = ["generation", "titleLower"], name = "index_github_anime_entries_generation_title_lower"),
+    ],
+)
+data class GitHubAnimeEntryEntity(
+    val generation: Long,
+    val id: String,
+    val title: String,
+    val titleLower: String,
+    val synonyms: List<String>,
+    val searchText: String,
+    val type: String?,
+    val episodes: Int?,
+    val status: String?,
+    val season: String?,
+    val year: Int?,
+    val pictureUrl: String?,
+    val durationSeconds: Int?,
+    val score: Double?,
+    val tags: List<String>,
+    val tagsSearch: String,
+    val studios: List<String>,
+)
+
+/** Metadata and rate-limit state for the disk-backed GitHub index. */
+@Entity(tableName = "github_anime_meta")
+data class GitHubAnimeMetaEntity(
+    @PrimaryKey val key: String,
+    val releaseTag: String?,
+    val publishedAt: String?,
+    val etag: String?,
+    val lastCheckedAt: Long,
+    val activeGeneration: Long,
+    val entryCount: Int,
+    val genres: List<String>,
+    val updatedAt: Long,
+    val apiRemaining: Int?,
+    val apiResetEpochSeconds: Long?,
+    val apiBlockedUntilMs: Long,
+    val lastError: String?,
+)

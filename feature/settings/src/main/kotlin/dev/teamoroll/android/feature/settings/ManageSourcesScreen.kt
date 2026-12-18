@@ -374,10 +374,21 @@ fun ManageSourcesScreen(
         item(key = "extension-header") {
             SourceSectionHeader(
                 index = "D",
-                title = "Extension sources",
-                subtitle = "Sources declared by discovered extension packages. Only real discovered sources appear here; " +
-                    "unknown or unclassified sources stay hidden. Shared packages are installed once.",
+                title = "Extension sources (loader not connected)",
+                subtitle = "Mihon-compatible extension package metadata. The real extension loader is not connected in this build, " +
+                    "so no Mihon extension can be installed, loaded or registered as a working source. Only real discovered sources appear here.",
             )
+        }
+        val hasExtensionSources = state.extensionCategories.any { it.sources.isNotEmpty() }
+        if (!hasExtensionSources && state.extensionError == null) {
+            item(key = "extension-empty") {
+                SourceInfoCard(
+                    title = "No extension sources are active",
+                    body = "Extension metadata can be stored locally, but the extension loader is not connected. " +
+                        "Package discovery, installation and source registration are unavailable. " +
+                        "Existing anime catalogue sources above are not affected.",
+                )
+            }
         }
         if (state.extensionError != null) {
             item(key = "extension-error") {
@@ -401,19 +412,21 @@ fun ManageSourcesScreen(
                 }
             }
         }
-        items(state.extensionCategories, key = { "extension-category-${it.category.name}" }) { category ->
-            ExtensionCategoryCard(
-                category = category,
-                installing = state.installingExtensionPackages,
-                onInstall = onInstallExtensionPackages,
-            )
+        if (hasExtensionSources) {
+            items(state.extensionCategories.filter { it.sources.isNotEmpty() }, key = { "extension-category-${it.category.name}" }) { category ->
+                ExtensionCategoryCard(
+                    category = category,
+                    installing = state.installingExtensionPackages,
+                    loaderConnected = state.extensionLoaderConnected,
+                    onInstall = onInstallExtensionPackages,
+                )
+            }
         }
         item(key = "extension-note") {
             Text(
                 text = "Extension categories: Manga, Manhwa, Manhua, Webtoon, Comics and Light Novel. " +
-                    "Install All shows a preview with the number of unique packages after deduplication. " +
-                    "Repository and package identifiers stay under Details. The real extension loader is not connected in this build, " +
-                    "so installation currently reports an error instead of pretending to install.",
+                    "Install actions are disabled while the real extension loader is not connected. " +
+                    "No Mihon source is registered or usable until a real compatible extension is loaded by the runtime.",
                 style = MaterialTheme.typography.labelSmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.padding(horizontal = TeAmoSpacing.screenHorizontal),
@@ -511,6 +524,7 @@ private fun CatalogSourceCard(
 private fun ExtensionCategoryCard(
     category: ExtensionCategoryUi,
     installing: Set<String>,
+    loaderConnected: Boolean,
     onInstall: (List<String>) -> Unit,
 ) {
     var expanded by remember(category.category) { mutableStateOf(false) }
@@ -556,10 +570,11 @@ private fun ExtensionCategoryCard(
                 Spacer(Modifier.height(8.dp))
                 OutlinedButton(
                     onClick = { showPreview = true },
-                    enabled = category.toInstallCount > 0 && !busy,
+                    enabled = loaderConnected && category.toInstallCount > 0 && !busy,
                 ) {
                     Text(
                         when {
+                            !loaderConnected -> "Install unavailable (loader not connected)"
                             category.toInstallCount > 0 -> "Install all (${category.toInstallCount} unique packages)"
                             busy -> "Installing…"
                             else -> "All available sources installed"
@@ -569,7 +584,11 @@ private fun ExtensionCategoryCard(
                 if (expanded) {
                     Spacer(Modifier.height(6.dp))
                     category.sources.forEach { source ->
-                        ExtensionSourceRow(source = source, onInstall = onInstall)
+                        ExtensionSourceRow(
+                            source = source,
+                            loaderConnected = loaderConnected,
+                            onInstall = onInstall,
+                        )
                     }
                 }
             }
@@ -607,6 +626,7 @@ private fun ExtensionCategoryCard(
 @Composable
 private fun ExtensionSourceRow(
     source: ExtensionSourceUi,
+    loaderConnected: Boolean,
     onInstall: (List<String>) -> Unit,
 ) {
     var showDetails by remember(source.id, source.packageName) { mutableStateOf(false) }
@@ -616,9 +636,11 @@ private fun ExtensionSourceRow(
                 Text(source.name, style = MaterialTheme.typography.titleSmall)
                 Text(
                     text = when {
+                        source.installed && !loaderConnected -> "Package stored · loader not connected"
                         source.installed -> "Installed"
                         !source.packageAvailable -> "Package not available"
                         source.installing -> "Installing…"
+                        !loaderConnected -> "Package found · not installed"
                         else -> "Available to install"
                     },
                     style = MaterialTheme.typography.labelSmall,
@@ -630,8 +652,9 @@ private fun ExtensionSourceRow(
                 )
             }
             when {
-                source.installed -> MetaPill("Installed")
+                source.installed -> MetaPill(if (loaderConnected) "Installed" else "Not active")
                 !source.packageAvailable -> MetaPill("Package not found")
+                !loaderConnected -> MetaPill("Install unavailable")
                 else -> OutlinedButton(
                     onClick = { onInstall(listOf(source.packageName)) },
                     enabled = !source.installing,

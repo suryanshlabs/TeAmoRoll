@@ -5,7 +5,9 @@ import com.google.gson.JsonParseException
 import com.google.gson.JsonParser
 import com.google.gson.stream.JsonReader
 import com.google.gson.stream.JsonToken
+import java.io.IOException
 import java.io.Reader
+import java.io.StringReader
 
 internal data class GitHubReleaseDto(
     val tagName: String,
@@ -21,9 +23,9 @@ internal data class GitHubAssetDto(
 
 /**
  * One compact anime record from the anime-offline-database release asset.
- * Only fields that TeAmoRoll can show are kept in memory.
+ * Only fields that TeAmoRoll can show are kept.
  */
-internal data class GitHubAnimeEntry(
+data class GitHubAnimeEntry(
     val id: String,
     val title: String,
     val synonyms: List<String> = emptyList(),
@@ -45,11 +47,11 @@ internal data class GitHubAnimeEntry(
 }
 
 /**
- * Parses the GitHub REST API release response and the ODbL
- * anime-offline-database JSON asset with a streaming reader.
+ * Parses the GitHub REST API release response and the JSONL release asset.
  *
  * Endpoint: GET https://api.github.com/repos/cedya77/anime-offline-database/releases/latest
- * Asset: anime-offline-database-minified.json
+ * Asset: anime-offline-database.jsonl (first line is metadata, then one anime
+ * per line). The parser never builds a list of the whole dataset.
  */
 internal object GitHubDatabaseParser {
 
@@ -79,35 +81,52 @@ internal object GitHubDatabaseParser {
         return GitHubReleaseDto(tagName = tag, publishedAt = publishedAt, assets = assets)
     }
 
-    /** Parses only the `data` array; all metadata and other keys are skipped. */
-    fun parseDatabase(reader: Reader): List<GitHubAnimeEntry> {
-        val json = JsonReader(reader)
-        val entries = LinkedHashMap<String, GitHubAnimeEntry>()
-        json.beginObject()
-        while (json.hasNext()) {
-            if (json.nextName() == "data") {
-                if (json.peek() == JsonToken.NULL) {
-                    json.nextNull()
-                } else {
-                    json.beginArray()
-                    while (json.hasNext()) {
-                        val entry = parseEntry(json) ?: continue
-                        entries.putIfAbsent(entry.id, entry)
-                    }
-                    json.endArray()
-                }
-            } else {
-                json.skipValue()
-            }
+    fun parseRelease(json: String): GitHubReleaseDto = parseRelease(JsonParser.parseString(json))
+
+    /**
+     * Reads one JSON object per line and yields a compact entry for each anime.
+     * The metadata line is parsed and skipped. Invalid JSON throws
+     * [JsonParseException]; the caller discards the incomplete generation.
+     */
+    fun jsonLines(reader: Reader): Sequence<GitHubAnimeEntry> = sequence {
+        val buffered = reader.buffered()
+        while (true) {
+            val rawLine = buffered.readLine() ?: break
+            val line = rawLine.trim().removePrefix("\uFEFF")
+            if (line.isEmpty()) continue
+            val entry = parseJsonObject(line) ?: continue
+            yield(entry)
         }
-        json.endObject()
-        return entries.values.toList()
     }
 
-    /** Parses a small database fixture or response from a string. */
-    fun parseDatabase(json: String): List<GitHubAnimeEntry> = parseDatabase(json.reader())
+    /** Convenience sink for tests and small fixtures. */
+    fun parseJsonLines(reader: Reader, onEntry: (GitHubAnimeEntry) -> Unit): Int {
+        var count = 0
+        jsonLines(reader).forEach { entry ->
+            count++
+            onEntry(entry)
+        }
+        return count
+    }
 
-    fun parseRelease(json: String): GitHubReleaseDto = parseRelease(JsonParser.parseString(json))
+    /** Parses one JSON object from a single JSONL line and rejects malformed JSON. */
+    fun parseJsonObject(line: String): GitHubAnimeEntry? {
+        try {
+            JsonReader(StringReader(line)).use { reader ->
+                val entry = parseEntry(reader)
+                if (reader.peek() != JsonToken.END_DOCUMENT) {
+                    throw JsonParseException("Unexpected content after the JSONL entry.")
+                }
+                return entry
+            }
+        } catch (e: JsonParseException) {
+            throw e
+        } catch (e: IOException) {
+            throw JsonParseException("Invalid JSONL line.", e)
+        } catch (e: IllegalStateException) {
+            throw JsonParseException("Invalid JSONL line.", e)
+        }
+    }
 
     private fun parseEntry(reader: JsonReader): GitHubAnimeEntry? {
         var title = ""
@@ -125,6 +144,10 @@ internal object GitHubDatabaseParser {
         val studios = mutableListOf<String>()
         val sources = mutableListOf<String>()
 
+        if (reader.peek() != JsonToken.BEGIN_OBJECT) {
+            reader.skipValue()
+            return null
+        }
         reader.beginObject()
         while (reader.hasNext()) {
             when (reader.nextName()) {
@@ -133,42 +156,54 @@ internal object GitHubDatabaseParser {
                 "episodes" -> episodes = readIntOrNull(reader)
                 "status" -> status = readStringOrNull(reader)
                 "animeSeason" -> {
-                    reader.beginObject()
-                    while (reader.hasNext()) {
-                        when (reader.nextName()) {
-                            "season" -> season = readStringOrNull(reader)
-                            "year" -> year = readIntOrNull(reader)
-                            else -> reader.skipValue()
+                    if (reader.peek() == JsonToken.BEGIN_OBJECT) {
+                        reader.beginObject()
+                        while (reader.hasNext()) {
+                            when (reader.nextName()) {
+                                "season" -> season = readStringOrNull(reader)
+                                "year" -> year = readIntOrNull(reader)
+                                else -> reader.skipValue()
+                            }
                         }
+                        reader.endObject()
+                    } else {
+                        reader.skipValue()
                     }
-                    reader.endObject()
                 }
                 "picture" -> picture = readStringOrNull(reader)
                 "thumbnail" -> thumbnail = readStringOrNull(reader)
                 "duration" -> {
-                    var value: Double? = null
-                    var unit: String? = null
-                    reader.beginObject()
-                    while (reader.hasNext()) {
-                        when (reader.nextName()) {
-                            "value" -> value = readDoubleOrNull(reader)
-                            "unit" -> unit = readStringOrNull(reader)
-                            else -> reader.skipValue()
+                    if (reader.peek() == JsonToken.BEGIN_OBJECT) {
+                        var value: Double? = null
+                        var unit: String? = null
+                        reader.beginObject()
+                        while (reader.hasNext()) {
+                            when (reader.nextName()) {
+                                "value" -> value = readDoubleOrNull(reader)
+                                "unit" -> unit = readStringOrNull(reader)
+                                else -> reader.skipValue()
+                            }
                         }
+                        reader.endObject()
+                        durationSeconds = toSeconds(value, unit)
+                    } else {
+                        reader.skipValue()
                     }
-                    reader.endObject()
-                    durationSeconds = toSeconds(value, unit)
                 }
                 "score" -> {
-                    reader.beginObject()
-                    while (reader.hasNext()) {
-                        if (reader.nextName() == "arithmeticMean") {
-                            score = readDoubleOrNull(reader)
-                        } else {
-                            reader.skipValue()
+                    if (reader.peek() == JsonToken.BEGIN_OBJECT) {
+                        reader.beginObject()
+                        while (reader.hasNext()) {
+                            if (reader.nextName() == "arithmeticMean") {
+                                score = readDoubleOrNull(reader)
+                            } else {
+                                reader.skipValue()
+                            }
                         }
+                        reader.endObject()
+                    } else {
+                        reader.skipValue()
                     }
-                    reader.endObject()
                 }
                 "synonyms" -> readStringList(reader, synonyms, MAX_SYNONYMS)
                 "tags" -> readStringList(reader, tags, MAX_TAGS)

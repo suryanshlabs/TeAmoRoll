@@ -153,14 +153,19 @@ real documented API path and a licence that allows use with attribution:
   project and manami-project; share-alike for redistributed databases).
 - API: GitHub REST API `GET https://api.github.com/repos/cedya77/anime-offline-database/releases/latest`
   (documented at https://docs.github.com/en/rest/releases/releases).
-- Asset: `anime-offline-database-minified.json` from the latest release.
-  Checked on 2026-12-17: release `2026-50`, published 2026-12-13,
-  61,585,427 bytes; the asset URL returned HTTP 302 to the release CDN.
-- Data shape: JSON object with `license`, `lastUpdate` and a `data` array of
-  anime records (title, synonyms, type, episodes, status, animeSeason,
-  picture/thumbnail, duration, score, studios, tags, sources).
-- Limits: unauthenticated GitHub REST is 60 requests/hour. The app throttles
-  GitHub calls to one per second and embeds no token.
+- Asset (current implementation, corrected 2026-12-18): `anime-offline-database.jsonl`
+  from the latest release. Checked on 2026-12-18: release `2026-50`,
+  published 2026-12-13, 61,585,415 bytes. The repository also publishes
+  `anime-offline-database.jsonl.zst` (5,993,779 bytes) and a minified JSON
+  asset; zstd is not used because the project has no verified Android zstd
+  decoder dependency, and the 61.5 MB minified JSON is not downloaded.
+- Data shape: one metadata line (`license`, `lastUpdate`, `$schema`) followed
+  by one anime JSON object per line (title, synonyms, type, episodes, status,
+  animeSeason, picture/thumbnail, duration, score, studios, tags, sources).
+- Limits: unauthenticated GitHub REST is 60 requests/hour. The provider
+  persists `X-RateLimit-*` / `Retry-After` state, sends `If-None-Match` with
+  the saved ETag, accepts HTTP 304, checks at most every 6 hours, and embeds
+  no token.
 - Classification: **metadata provider only** (catalogue metadata). It has no
   streaming or playback links, so it is not labelled as an anime streaming
   source and is not placed in the playback registry.
@@ -173,9 +178,19 @@ real documented API path and a licence that allows use with attribution:
 - OFF by default; enabled per user in Settings → Manage sources. When off, the
   registry excludes it and no request is made. If turned off during a search,
   the late result is dropped.
-- Parses the release response, downloads and streams the database asset into a
-  compact in-memory index (24-hour cache), and provides search, local
-  pagination, details, home and genres with clear rate-limit/network errors.
+- Streams `anime-offline-database.jsonl` line by line into a disk-backed Room
+  index in schema version 2 (`github_anime_entries`, `github_anime_meta`).
+  Search, filters, home, details and pagination use SQL queries with
+  `LIMIT/OFFSET`; the full dataset is never kept in RAM. The earlier in-memory
+  minified-JSON snapshot from the first experiment was removed.
+- New releases are inserted into a new generation. The current generation remains
+  active until parsing and insertion commit; failed or cancelled downloads
+  discard staging rows. The previous local dataset is kept when an offline or
+  rate-limited refresh fails.
+- Attribution for both `cedya77/anime-offline-database` and `manami-project`,
+  the ODbL v1.0 + DbCL v1.0 licence links and share-alike terms are shown in
+  Manage sources and Settings → About → Open source licences. See
+  [OPEN_SOURCE_LICENSES.md](OPEN_SOURCE_LICENSES.md).
 - No scraper, HTML parser, WebView extraction, CAPTCHA bypass or DRM logic.
 
 ### Outcome of the third pass

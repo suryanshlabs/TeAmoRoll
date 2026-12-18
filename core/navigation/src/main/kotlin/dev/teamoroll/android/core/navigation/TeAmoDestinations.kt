@@ -12,6 +12,7 @@ object TeAmoDestinations {
     const val MANAGED_LIBRARIES = "settings/libraries"
     const val MANAGED_SOURCES = "settings/sources"
     const val DIAGNOSTICS = "settings/logs"
+    const val LICENSES = "settings/licenses"
 
     const val SEARCH_ROUTE = "search?genre={genre}"
     const val DETAILS_ROUTE = "anime/{animeId}"

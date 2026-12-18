@@ -2,11 +2,12 @@
 
 TeAmoRoll is a native Android app (Kotlin, Jetpack Compose, Material 3, Media3, Room, Hilt) for browsing anime metadata, keeping a personal library and watch progress, playing your own video files, and managing manual offline downloads. It is local-first: no accounts, no ads, no analytics, no backend.
 
-Package: `dev.teamoroll.android` · minSdk 26 · target/compile SDK 35 · version 1.3.0 (4)
+Package: `dev.teamoroll.android` · minSdk 26 · target/compile SDK 35 · version 1.3.1 (5)
 
 ## Features
 
-- **Metadata libraries**: Tenrai (public REST API, Jikan v4-compatible) and Kitsu (public read-only JSON:API) are enabled by default. AniList is removed from the release because its terms prohibit competing tracker apps. Jikan is shown only as retired because its public API was discontinued. Manage every source in **Settings → Manage sources** (catalogue sources, playback sources and additional information sources in three separate sections), or in the older Manage libraries screen.
+- **Metadata libraries**: Tenrai (public REST API, Jikan v4-compatible) and Kitsu (public read-only JSON:API) are enabled by default. An optional GitHub Anime Database source (off by default) streams the ODbL-licensed `cedya77/anime-offline-database` JSONL release into a local disk index. AniList is removed from the release because its terms prohibit competing tracker apps. Jikan is shown only as retired because its public API was discontinued. Manage every source in **Settings → Manage sources** (catalogue sources, playback sources and additional information sources in three separate sections), or in the older Manage libraries screen.
+- **Open source licences**: **Settings → About → Open source licences** shows attribution for `cedya77/anime-offline-database` and `manami-project` and the ODbL v1.0 + DbCL v1.0 share-alike terms. The database is not bundled in the APK. See [docs/OPEN_SOURCE_LICENSES.md](docs/OPEN_SOURCE_LICENSES.md).
 - **Home**: featured, trending, popular, and this-season rows from the first enabled library, plus continue-watching and genre shortcuts.
 - **Search**: **All Libraries** is the default. It queries every enabled library at the same time with separate rate limits and timeouts, cancels stale searches, merges duplicate anime into one card ("Found in N catalogues"), keeps provider attribution, and shows partial results if one library fails. A source selector filters to one library. Genre, format, year, sort and paging work as before.
 - **Details**: combined metadata from all libraries that know the anime, a "Where to Watch" section that lists only verified options (authorised in-app sources, files on this device, validated official provider links opened in the browser), a "Metadata sources" section with provider IDs and attribution, episodes, and relations. Playback availability is separate.
@@ -36,7 +37,7 @@ See [docs/BUILD.md](docs/BUILD.md). Short version (JDK 17, Android SDK 35, Gradl
 ./gradlew :app:assembleRelease   # release APK (signed only if signing secrets exist)
 ```
 
-Release output: `app/build/outputs/apk/release/` (`app-release.apk` when signed, otherwise `app-release-unsigned.apk`); debug output: `app/build/outputs/apk/debug/app-debug.apk`. Copies are in `artifacts/`.
+Release output: `app/build/outputs/apk/release/` (`app-release.apk` when signed, otherwise `app-release-unsigned.apk`); debug output: `app/build/outputs/apk/debug/app-debug.apk`. Copies are in `artifacts/`. The release workflow builds both a debug APK and the release APK.
 
 ## Project layout
 
@@ -59,7 +60,8 @@ docs/                Architecture, database, playback, downloads, storage, provi
 - [docs/PLAYBACK.md](docs/PLAYBACK.md) — source selection, player, tracks, resume
 - [docs/DOWNLOADS.md](docs/DOWNLOADS.md) — Type A and Type B pipelines, connections
 - [docs/STORAGE.md](docs/STORAGE.md) — SAF folder layout and app-private storage
-- [docs/PROVIDERS.md](docs/PROVIDERS.md) — Tenrai, Kitsu, disabled AniList/Jikan, streaming policy
+- [docs/PROVIDERS.md](docs/PROVIDERS.md) — Tenrai, Kitsu, optional GitHub anime database, disabled AniList/Jikan, streaming policy
+- [docs/OPEN_SOURCE_LICENSES.md](docs/OPEN_SOURCE_LICENSES.md) — ODbL v1.0 + DbCL v1.0 attribution, cedya77/anime-offline-database, manami-project and share-alike terms
 - [docs/PROVIDER_COMPATIBILITY.md](docs/PROVIDER_COMPATIBILITY.md) — candidate provider review
 - [docs/BUILD.md](docs/BUILD.md) — toolchain, commands, signing, R8
 - [docs/TESTING.md](docs/TESTING.md) — unit test coverage and manual checklist

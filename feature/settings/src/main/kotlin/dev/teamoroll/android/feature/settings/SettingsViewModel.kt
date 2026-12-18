@@ -100,6 +100,8 @@ data class SettingsUiState(
     val extensionCategories: List<ExtensionCategoryUi> = emptyList(),
     val installingExtensionPackages: Set<String> = emptySet(),
     val extensionError: String? = null,
+    /** No real Mihon extension loader is connected in this build. */
+    val extensionLoaderConnected: Boolean = false,
 ) {
     val catalogSources: List<ProviderInfo>
         get() = providers.filter { it.available }

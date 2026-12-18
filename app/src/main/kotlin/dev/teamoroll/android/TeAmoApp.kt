@@ -35,6 +35,7 @@ import dev.teamoroll.android.feature.search.SearchRoute
 import dev.teamoroll.android.feature.settings.DiagnosticsRoute
 import dev.teamoroll.android.feature.settings.LibrariesRoute
 import dev.teamoroll.android.feature.settings.ManageSourcesRoute
+import dev.teamoroll.android.feature.settings.OpenSourceLicensesRoute
 import dev.teamoroll.android.feature.settings.SettingsRoute
 
 private data class BottomItem(
@@ -125,6 +126,7 @@ fun TeAmoApp() {
                     onManageSources = { navController.navigate(TeAmoDestinations.MANAGED_SOURCES) },
                     onManageLibraries = { navController.navigate(TeAmoDestinations.MANAGED_LIBRARIES) },
                     onOpenLogs = { navController.navigate(TeAmoDestinations.DIAGNOSTICS) },
+                    onOpenLicenses = { navController.navigate(TeAmoDestinations.LICENSES) },
                 )
             }
             composable(TeAmoDestinations.MANAGED_SOURCES) {
@@ -140,6 +142,9 @@ fun TeAmoApp() {
             }
             composable(TeAmoDestinations.MANAGED_LIBRARIES) {
                 LibrariesRoute(onBack = { navController.popBackStack() })
+            }
+            composable(TeAmoDestinations.LICENSES) {
+                OpenSourceLicensesRoute(onBack = { navController.popBackStack() })
             }
             composable(
                 route = TeAmoDestinations.DETAILS_ROUTE,

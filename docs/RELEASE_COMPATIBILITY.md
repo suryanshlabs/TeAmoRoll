@@ -10,7 +10,7 @@ This document records the rules that keep future TeAmoRoll updates installable o
 | Kotlin namespace / package | `dev.teamoroll.android` | Never rename. |
 | App label | `TeAmoRoll` | Never rename. |
 | Download root folder | `TeAmoRoll` | Never change (`TeAmoRoll/<Anime>/Season NN/Episode NN.ext`). |
-| Version code / name | `4` / `1.3.0` | Increment `versionCode` by 1 for every release. `versionName` is informational. |
+| Version code / name | `5` / `1.3.1` | Increment `versionCode` by 1 for every release. `versionName` is informational. |
 
 ## Signing key
 
@@ -21,9 +21,9 @@ This document records the rules that keep future TeAmoRoll updates installable o
 
 ## Room database migrations
 
-- Database `teamoroll.db` is Room schema version **1**. The schema is exported to `core/database/schemas/`.
+- Database `teamoroll.db` is Room schema version **2**. The schema is exported to `core/database/schemas/`.
 - Destructive migration is disabled. Every schema change needs a new database version, a `Migration` object added to `TeAmoDatabase.ALL_MIGRATIONS`, and a migration test.
-- Version 1.2.0 and 1.3.0 add no tables or columns. The 1.2.0 database change was a new DAO query (`AnimeDao.deleteUnreferencedAnime`) used by metadata cache cleanup; it is a data operation, not a schema change. Diagnostics use separate files, not Room.
+- Version 1.3.1 adds schema version 2 via `MIGRATION_1_2`: it only creates `github_anime_entries` and `github_anime_meta` (plus indices). Existing `anime`, `watchlist`, `watch_progress`, `playback_history`, `downloads`, `playback_sources` and preferences are untouched. The new tables hold only the optional GitHub anime dataset index and its ETag/rate-limit metadata. Version 1.2.0 and 1.3.0 add no tables or columns. The 1.2.0 database change was a new DAO query (`AnimeDao.deleteUnreferencedAnime`) used by metadata cache cleanup; it is a data operation, not a schema change. Diagnostics use separate files, not Room.
 - No app update may drop or recreate `watchlist`, `watch_progress`, `playback_history`, `downloads` or `playback_sources`.
 
 ## DataStore key stability
@@ -50,6 +50,13 @@ The preferences file is `teamoroll_settings.preferences_pb`. Existing keys keep 
 - New settings keys: `seek_interval`, `double_tap_seek_enabled` (both have defaults: 10 seconds, ON).
 - No database version change and no destructive operations on library or download data.
 - Cache cleanup preserves downloads, library rows, watch progress and history by design; metadata cleanup only deletes cached anime rows that are not referenced by watchlist, progress, history or downloads.
+
+## Version 1.3.1 changes affecting upgrades
+
+- Room schema version 1 → 2 through `MIGRATION_1_2` (new tables only; no destructive migration).
+- The optional GitHub Anime Database provider is still OFF by default and is not added to `DEFAULT_METADATA_PROVIDERS`, so existing users see it disabled until they enable it in Manage sources.
+- The extension loader is still not connected. Manage Sources disables install actions and does not claim any Mihon source is installed.
+- New **Settings → About → Open source licences** screen adds ODbL v1.0 + DbCL v1.0 attribution for `cedya77/anime-offline-database` and `manami-project`.
 
 ## Version 1.3.0 changes affecting upgrades
 
