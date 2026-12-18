@@ -42,6 +42,8 @@ class SettingsRepositoryImpl @Inject constructor(
         val SEEK_INTERVAL = stringPreferencesKey("seek_interval")
         val DOUBLE_TAP_SEEK_ENABLED = booleanPreferencesKey("double_tap_seek_enabled")
         val ENABLED_EXPERIMENTAL_PLAYBACK_PROVIDERS = stringSetPreferencesKey("enabled_experimental_playback_providers")
+        val WEBSITE_BOOKMARKS = stringSetPreferencesKey("website_bookmarks")
+        val USER_WEBSITES = stringSetPreferencesKey("user_websites")
     }
 
     override val settings: Flow<UserSettings> = dataStore.data
@@ -90,6 +92,8 @@ class SettingsRepositoryImpl @Inject constructor(
                 } ?: SeekInterval.TEN,
                 doubleTapSeekEnabled = prefs[Keys.DOUBLE_TAP_SEEK_ENABLED] ?: true,
                 enabledExperimentalPlaybackProviders = prefs[Keys.ENABLED_EXPERIMENTAL_PLAYBACK_PROVIDERS] ?: emptySet(),
+                websiteBookmarks = prefs[Keys.WEBSITE_BOOKMARKS] ?: emptySet(),
+                userWebsites = prefs[Keys.USER_WEBSITES]?.toList() ?: emptyList(),
             )
         }
 
@@ -179,6 +183,35 @@ class SettingsRepositoryImpl @Inject constructor(
         dataStore.edit { prefs ->
             val current = prefs[Keys.ENABLED_EXPERIMENTAL_PLAYBACK_PROVIDERS] ?: emptySet()
             prefs[Keys.ENABLED_EXPERIMENTAL_PLAYBACK_PROVIDERS] = if (enabled) current + id else current - id
+        }
+    }
+
+    override suspend fun setWebsiteBookmark(siteId: String, bookmarked: Boolean) {
+        val id = siteId.trim()
+        if (id.isEmpty()) return
+        dataStore.edit { prefs ->
+            val current = prefs[Keys.WEBSITE_BOOKMARKS] ?: emptySet()
+            prefs[Keys.WEBSITE_BOOKMARKS] = if (bookmarked) current + id else current - id
+        }
+    }
+
+    override suspend fun addUserWebsite(url: String) {
+        val clean = url.trim()
+        if (clean.isEmpty()) return
+        dataStore.edit { prefs ->
+            val current = prefs[Keys.USER_WEBSITES] ?: emptySet<String>()
+            if (clean in current) return@edit
+            prefs[Keys.USER_WEBSITES] = current + clean
+        }
+    }
+
+    override suspend fun removeUserWebsite(url: String) {
+        val clean = url.trim()
+        if (clean.isEmpty()) return
+        dataStore.edit { prefs ->
+            val current = prefs[Keys.USER_WEBSITES] ?: emptySet<String>()
+            if (clean !in current) return@edit
+            prefs[Keys.USER_WEBSITES] = current - clean
         }
     }
 }

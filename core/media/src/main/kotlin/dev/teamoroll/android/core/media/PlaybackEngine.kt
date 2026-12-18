@@ -164,6 +164,7 @@ class PlaybackEngine @Inject constructor(
         exoPlayer = null
     }
 
+    @androidx.media3.common.util.UnstableApi
     fun videoQualities(): List<VideoQualityOption> {
         val p = exoPlayer ?: return emptyList()
         val result = mutableListOf<VideoQualityOption>()
@@ -248,6 +249,7 @@ class PlaybackEngine @Inject constructor(
     }
 
     /** Pass null to restore automatic (adaptive) quality. */
+    @androidx.media3.common.util.UnstableApi
     fun selectVideoQuality(option: VideoQualityOption?) {
         val p = exoPlayer ?: return
         val builder = p.trackSelectionParameters.buildUpon().clearOverridesOfType(C.TRACK_TYPE_VIDEO)
@@ -259,11 +261,13 @@ class PlaybackEngine @Inject constructor(
         p.trackSelectionParameters = builder.build()
     }
 
+    @androidx.media3.common.util.UnstableApi
     fun selectAudio(option: AudioTrackOption) {
         overrideTrack(C.TRACK_TYPE_AUDIO, option.groupIndex, option.trackIndex)
     }
 
     /** Pass null to turn subtitles off. */
+    @androidx.media3.common.util.UnstableApi
     fun selectText(option: TextTrackOption?) {
         val p = exoPlayer ?: return
         val builder = p.trackSelectionParameters.buildUpon().clearOverridesOfType(C.TRACK_TYPE_TEXT)
@@ -278,6 +282,7 @@ class PlaybackEngine @Inject constructor(
         p.trackSelectionParameters = builder.build()
     }
 
+    @androidx.media3.common.util.UnstableApi
     private fun overrideTrack(type: Int, groupIndex: Int, trackIndex: Int) {
         val p = exoPlayer ?: return
         val group = p.currentTracks.groups.getOrNull(groupIndex)?.mediaTrackGroup ?: return
@@ -293,6 +298,7 @@ class PlaybackEngine @Inject constructor(
      * Restores saved audio and subtitle language preferences using only the
      * tracks that the current media actually exposes.
      */
+    @androidx.media3.common.util.UnstableApi
     fun applyPreferredTracks(audioLanguage: String?, subtitleLanguage: String?) {
         if (exoPlayer == null) return
         val audio = audioTracks()

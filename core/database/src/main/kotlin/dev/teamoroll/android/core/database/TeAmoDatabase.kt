@@ -6,6 +6,7 @@ import androidx.room.Room
 import androidx.room.RoomDatabase
 import androidx.room.TypeConverters
 import androidx.room.migration.Migration
+import androidx.sqlite.db.SupportSQLiteDatabase
 import dagger.Module
 import dagger.Provides
 import dagger.hilt.InstallIn
@@ -26,8 +27,10 @@ import javax.inject.Singleton
         PlaybackHistoryEntity::class,
         DownloadEntity::class,
         UserPreferenceEntity::class,
+        GitHubAnimeEntryEntity::class,
+        GitHubAnimeMetaEntity::class,
     ],
-    version = 1,
+    version = 2,
     exportSchema = true,
 )
 @TypeConverters(Converters::class)
@@ -36,16 +39,54 @@ abstract class TeAmoDatabase : RoomDatabase() {
     abstract fun libraryDao(): LibraryDao
     abstract fun downloadDao(): DownloadDao
     abstract fun preferenceDao(): PreferenceDao
+    abstract fun githubAnimeDao(): GitHubAnimeDao
 
     companion object {
         const val NAME = "teamoroll.db"
 
         /**
-         * Register every schema migration here. Version 1 is the first release.
-         * Never enable destructive migration in release builds; add a Migration
-         * object and a migration test for each schema change.
+         * Version 2 adds the optional disk-backed GitHub anime index. The
+         * migration only creates new tables, so existing library, progress,
+         * download and preference rows are untouched.
          */
-        val ALL_MIGRATIONS: Array<Migration> = emptyArray()
+        val MIGRATION_1_2 = object : Migration(1, 2) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    "CREATE TABLE IF NOT EXISTS `github_anime_entries` (" +
+                        "`generation` INTEGER NOT NULL, `id` TEXT NOT NULL, `title` TEXT NOT NULL, " +
+                        "`titleLower` TEXT NOT NULL, `synonyms` TEXT NOT NULL, `searchText` TEXT NOT NULL, " +
+                        "`type` TEXT, `episodes` INTEGER, `status` TEXT, `season` TEXT, `year` INTEGER, " +
+                        "`pictureUrl` TEXT, `durationSeconds` INTEGER, `score` REAL, `tags` TEXT NOT NULL, " +
+                        "`tagsSearch` TEXT NOT NULL, `studios` TEXT NOT NULL, PRIMARY KEY(`generation`, `id`))",
+                )
+                db.execSQL(
+                    "CREATE INDEX IF NOT EXISTS `index_github_anime_entries_generation_score` " +
+                        "ON `github_anime_entries` (`generation`, `score`)",
+                )
+                db.execSQL(
+                    "CREATE INDEX IF NOT EXISTS `index_github_anime_entries_generation_year` " +
+                        "ON `github_anime_entries` (`generation`, `year`)",
+                )
+                db.execSQL(
+                    "CREATE INDEX IF NOT EXISTS `index_github_anime_entries_generation_title_lower` " +
+                        "ON `github_anime_entries` (`generation`, `titleLower`)",
+                )
+                db.execSQL(
+                    "CREATE TABLE IF NOT EXISTS `github_anime_meta` (" +
+                        "`key` TEXT NOT NULL, `releaseTag` TEXT, `publishedAt` TEXT, `etag` TEXT, " +
+                        "`lastCheckedAt` INTEGER NOT NULL, `activeGeneration` INTEGER NOT NULL, " +
+                        "`entryCount` INTEGER NOT NULL, `genres` TEXT NOT NULL, `updatedAt` INTEGER NOT NULL, " +
+                        "`apiRemaining` INTEGER, `apiResetEpochSeconds` INTEGER, " +
+                        "`apiBlockedUntilMs` INTEGER NOT NULL, `lastError` TEXT, PRIMARY KEY(`key`))",
+                )
+            }
+        }
+
+        /**
+         * Register every schema migration here. Never enable destructive
+         * migration in release builds; add a Migration object for each change.
+         */
+        val ALL_MIGRATIONS: Array<Migration> = arrayOf(MIGRATION_1_2)
     }
 }
 
@@ -70,4 +111,7 @@ object DatabaseModule {
 
     @Provides
     fun providePreferenceDao(database: TeAmoDatabase): PreferenceDao = database.preferenceDao()
+
+    @Provides
+    fun provideGitHubAnimeDao(database: TeAmoDatabase): GitHubAnimeDao = database.githubAnimeDao()
 }

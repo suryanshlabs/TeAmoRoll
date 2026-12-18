@@ -1,6 +1,6 @@
 # Database
 
-Room database: `dev.teamoroll.android.core.database.TeAmoDatabase`, version 1, file `teamoroll.db`, schema exported to `core/database/schemas/`. No destructive migration; version 1 is the initial schema. A future schema change needs a proper `Migration`. Version 1.2.0 and 1.3.0 add no schema change; `AnimeDao.deleteUnreferencedAnime()` (used by metadata cache cleanup) deletes `anime` rows that are not referenced by `watchlist`, `watch_progress`, `playback_history` or `downloads` (child rows cascade).
+Room database: `dev.teamoroll.android.core.database.TeAmoDatabase`, schema version **2**, file `teamoroll.db`, schema exported to `core/database/schemas/`. No destructive migration. Version 1.3.1 adds `MIGRATION_1_2` (new tables only; existing library, progress, history, downloads and preferences are untouched). Version 1.2.0 and 1.3.0 add no schema change; `AnimeDao.deleteUnreferencedAnime()` (used by metadata cache cleanup) deletes `anime` rows that are not referenced by `watchlist`, `watch_progress`, `playback_history` or `downloads` (child rows cascade).
 
 ## Tables
 
@@ -15,6 +15,8 @@ Room database: `dev.teamoroll.android.core.database.TeAmoDatabase`, version 1, f
 | `watch_history` | `PlaybackHistoryEntity` | auto id | Recent playback events (anime, episode, mode, timestamp) |
 | `local_sources` | `LocalSourceEntity` | `id` (String) | User-linked local video URIs or completed exported files per anime/episode |
 | `downloads` | `DownloadEntity` | `id` (String) | Download queue and history: source URL, provider, episode, storage type (exported vs managed offline), status, bytes, output URI, telemetry, error |
+| `github_anime_entries` | `GitHubAnimeEntryEntity` | composite `generation + id` | Optional GitHub Anime Database rows on disk: title/search text, type, episodes, status, season/year, image URL, duration, score, tags and tag search string, studios. Indexed by generation with score/year/title. Rows are written in a staging generation and old generations are removed only after commit. |
+| `github_anime_meta` | `GitHubAnimeMetaEntity` | `key` (`default`) | Release tag, publish date, ETag, last check time, active generation, entry count, genres, persisted GitHub `X-RateLimit-*` / Retry-After quota state, and last error |
 
 ## Converters
 

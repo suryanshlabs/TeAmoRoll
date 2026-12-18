@@ -27,11 +27,16 @@ annotation class TenraiClient
 @Retention(AnnotationRetention.BINARY)
 annotation class KitsuClient
 
+@Qualifier
+@Retention(AnnotationRetention.BINARY)
+annotation class GitHubClient
+
 @Module
 @InstallIn(SingletonComponent::class)
 object NetworkModule {
     const val TENRAI_BASE_URL = "https://api.tenrai.org/v1/"
     const val KITSU_BASE_URL = "https://kitsu.io/api/edge/"
+    const val GITHUB_BASE_URL = "https://api.github.com/"
     const val TENRAI_THROTTLE_MS = 500L
     const val KITSU_THROTTLE_MS = 1000L
     const val USER_AGENT = "TeAmoRoll/1.1 (personal Android app)"
@@ -80,6 +85,18 @@ object NetworkModule {
         .addInterceptor(RequestThrottleInterceptor(KITSU_THROTTLE_MS))
         .build()
 
+    /**
+     * GitHub publishes 60 unauthenticated REST requests per hour. A one-second
+     * gap does not make that quota safe, so the provider uses persisted
+     * X-RateLimit-* / Retry-After state, conditional ETag checks, and a refresh
+     * interval. Release assets come from the returned download URL.
+     */
+    @Provides
+    @Singleton
+    @GitHubClient
+    fun provideGitHubClient(): OkHttpClient = baseClientBuilder("application/vnd.github+json")
+        .build()
+
     @Provides
     @Singleton
     fun provideTenraiApi(@TenraiClient client: OkHttpClient): TenraiApi = Retrofit.Builder()
@@ -97,6 +114,10 @@ object NetworkModule {
         .addConverterFactory(GsonConverterFactory.create())
         .build()
         .create(KitsuApi::class.java)
+
+    @Provides
+    @Singleton
+    fun provideGitHubApi(@GitHubClient client: OkHttpClient): GitHubApi = OkHttpGitHubApi(client)
 
     @Provides
     @Singleton

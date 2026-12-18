@@ -28,12 +28,14 @@ internal suspend fun <T> providerRequest(
         } catch (e: HttpException) {
             lastError = e
             val code = e.code()
-            val retryable = code == 429 || code == 503 || code >= 500
+            val rateLimited = code == 429 ||
+                (code == 403 && e.response()?.headers()?.get("X-RateLimit-Remaining") == "0")
+            val retryable = rateLimited || code == 503 || code >= 500
             if (retryable && attempt < 2) {
                 val retryAfter = e.response()?.headers()?.get("Retry-After")?.trim()?.toLongOrNull()
                     ?.coerceIn(1L, 30L)
                     ?: when (code) {
-                        429 -> 2L * (attempt + 1)
+                        429, 403 -> 2L * (attempt + 1)
                         else -> 1L
                     }
                 delay(retryAfter * 1000L)
@@ -51,6 +53,11 @@ internal suspend fun <T> providerRequest(
                     404 -> "$providerName could not find that anime."
                     416 -> "$providerName rejected the requested range."
                     429 -> "$providerName is rate limiting requests. Try again shortly."
+                    403 -> if (rateLimited) {
+                        "$providerName is rate limiting requests. Try again later."
+                    } else {
+                        "$providerName refused the request (HTTP 403)."
+                    }
                     400 -> "$providerName rejected the request."
                     else -> "$providerName returned HTTP $code."
                 },

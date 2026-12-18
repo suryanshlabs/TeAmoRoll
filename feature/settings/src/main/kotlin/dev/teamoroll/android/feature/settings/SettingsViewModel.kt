@@ -10,6 +10,13 @@ import dev.teamoroll.android.core.model.ThemeMode
 import dev.teamoroll.android.core.model.UserSettings
 import dev.teamoroll.android.domain.catalog.CatalogRepository
 import dev.teamoroll.android.domain.catalog.ProviderInfo
+import dev.teamoroll.android.domain.extension.ContentCategory
+import dev.teamoroll.android.domain.extension.ExtensionCatalogRepository
+import dev.teamoroll.android.domain.extension.ExtensionPackage
+import dev.teamoroll.android.domain.extension.ExtensionRepository
+import dev.teamoroll.android.domain.extension.InstallPlanner
+import dev.teamoroll.android.domain.extension.SourceCategoryResolver
+import dev.teamoroll.android.domain.extension.SourceEntry
 import dev.teamoroll.android.domain.playback.AuthorizedPlaybackProviderRegistry
 import dev.teamoroll.android.domain.playback.ExperimentalPlaybackCatalog
 import dev.teamoroll.android.domain.storage.CacheCategory
@@ -18,6 +25,7 @@ import dev.teamoroll.android.domain.storage.CacheRepository
 import dev.teamoroll.android.domain.storage.CacheRules
 import dev.teamoroll.android.domain.storage.SettingsRepository
 import dev.teamoroll.android.domain.storage.StorageDirectoryRepository
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -51,6 +59,28 @@ data class ExperimentalTestSourceUi(
     val enabled: Boolean,
 )
 
+data class ExtensionSourceUi(
+    val id: String,
+    val name: String,
+    val packageName: String,
+    val repositoryId: String?,
+    val installed: Boolean,
+    val packageAvailable: Boolean,
+    val installing: Boolean,
+)
+
+data class ExtensionCategoryUi(
+    val category: ContentCategory,
+    val label: String,
+    val sources: List<ExtensionSourceUi>,
+    val uniquePackageCount: Int,
+    val packageNamesToInstall: List<String>,
+    val rejectedCount: Int,
+) {
+    val installedCount: Int get() = sources.count { it.installed }
+    val toInstallCount: Int get() = packageNamesToInstall.size
+}
+
 data class SettingsUiState(
     val settings: UserSettings = UserSettings(),
     val location: StorageLocation = StorageLocation(),
@@ -67,6 +97,11 @@ data class SettingsUiState(
     val cacheBusy: CacheCategory? = null,
     val cacheMessage: String? = null,
     val message: String? = null,
+    val extensionCategories: List<ExtensionCategoryUi> = emptyList(),
+    val installingExtensionPackages: Set<String> = emptySet(),
+    val extensionError: String? = null,
+    /** No real Mihon extension loader is connected in this build. */
+    val extensionLoaderConnected: Boolean = false,
 ) {
     val catalogSources: List<ProviderInfo>
         get() = providers.filter { it.available }
@@ -80,6 +115,21 @@ private data class SettingsExtras(
     val cacheBusy: CacheCategory? = null,
     val cacheMessage: String? = null,
     val message: String? = null,
+    val installingExtensionPackages: Set<String> = emptySet(),
+    val extensionError: String? = null,
+)
+
+private data class ExtensionDataState(
+    val repositories: List<ExtensionRepository> = emptyList(),
+    val packages: List<ExtensionPackage> = emptyList(),
+    val sourceEntries: List<SourceEntry> = emptyList(),
+)
+
+private data class BaseSettingsState(
+    val settings: UserSettings,
+    val location: StorageLocation,
+    val extras: SettingsExtras,
+    val providerHealth: Map<String, String>,
 )
 
 @HiltViewModel
@@ -89,7 +139,10 @@ class SettingsViewModel @Inject constructor(
     private val catalogRepository: CatalogRepository,
     private val cacheRepository: CacheRepository,
     private val playbackRegistry: AuthorizedPlaybackProviderRegistry,
+    private val extensionCatalogRepository: ExtensionCatalogRepository,
 ) : ViewModel() {
+
+    private val installPlanner = InstallPlanner()
 
     private val playbackHealth = playbackRegistry.health
 
@@ -128,24 +181,41 @@ class SettingsViewModel @Inject constructor(
             officialWebsite = officialWebsite,
         )
 
-    val state: StateFlow<SettingsUiState> = combine(
+    private val extensionData: Flow<ExtensionDataState> = combine(
+        extensionCatalogRepository.repositories,
+        extensionCatalogRepository.installedPackages,
+        extensionCatalogRepository.sourceEntries,
+    ) { repositories, packages, sources ->
+        ExtensionDataState(repositories = repositories, packages = packages, sourceEntries = sources)
+    }
+
+    private val baseState: Flow<BaseSettingsState> = combine(
         settingsRepository.settings,
         storageDirectoryRepository.location,
         extras,
         catalogRepository.observeProviderHealth(),
+    ) { settings, location, extra, health ->
+        BaseSettingsState(settings = settings, location = location, extras = extra, providerHealth = health)
+    }
+
+    val state: StateFlow<SettingsUiState> = combine(
+        baseState,
         combine(cacheUsage, playbackHealth) { usage, health -> usage to health },
-    ) { settings, location, extra, health, usageAndPlaybackHealth ->
+        extensionData,
+    ) { base, usageAndPlaybackHealth, extensionState ->
         val (usage, playbackErrors) = usageAndPlaybackHealth
+        val settings = base.settings
+        val extra = base.extras
         val enabledExperimental = settings.enabledExperimentalPlaybackProviders
         SettingsUiState(
             settings = settings,
-            location = location,
+            location = base.location,
             freeSpaceBytes = extra.freeSpaceBytes,
             providers = providers.map { provider ->
                 provider.copy(enabled = if (provider.available) provider.id in settings.enabledMetadataProviders else false)
             },
             enabledProviderIds = settings.enabledMetadataProviders,
-            providerHealth = health,
+            providerHealth = base.providerHealth,
             playbackSources = playbackSources,
             experimentalPlaybackProviders = experimentalPlaybackProviders,
             experimentalTestSources = testSources.map { source ->
@@ -156,6 +226,9 @@ class SettingsViewModel @Inject constructor(
             cacheBusy = extra.cacheBusy,
             cacheMessage = extra.cacheMessage,
             message = extra.message,
+            extensionCategories = buildExtensionCategories(extensionState, extra.installingExtensionPackages),
+            installingExtensionPackages = extra.installingExtensionPackages,
+            extensionError = extra.extensionError,
         )
     }.stateIn(
         viewModelScope,
@@ -188,6 +261,103 @@ class SettingsViewModel @Inject constructor(
     fun setDoubleTapSeekEnabled(enabled: Boolean) = launchSetting { settingsRepository.setDoubleTapSeekEnabled(enabled) }
     fun setExperimentalPlaybackEnabled(providerId: String, enabled: Boolean) =
         launchSetting { settingsRepository.setExperimentalPlaybackProviderEnabled(providerId, enabled) }
+
+    /**
+     * Installs one or more already discovered extension packages. Shared packages
+     * are installed only once. A failure releases the busy state so the user can retry.
+     */
+    fun installExtensionPackages(packageNames: List<String>) {
+        val requested = packageNames.map { it.trim() }.filter { it.isNotEmpty() }.distinct()
+        if (requested.isEmpty()) return
+        val busy = extras.value.installingExtensionPackages
+        val targets = requested.filter { it !in busy }
+        if (targets.isEmpty()) return
+        extras.update {
+            it.copy(
+                installingExtensionPackages = it.installingExtensionPackages + targets,
+                extensionError = null,
+                message = null,
+            )
+        }
+        viewModelScope.launch {
+            var failedPackage: String? = null
+            for (packageName in targets) {
+                val result = extensionCatalogRepository.installPackage(packageName)
+                if (result.isFailure) {
+                    failedPackage = packageName
+                    break
+                }
+            }
+            extras.update { state ->
+                state.copy(
+                    installingExtensionPackages = state.installingExtensionPackages - targets.toSet(),
+                    extensionError = failedPackage?.let {
+                        "Could not install extension package. No compatible extension loader is connected in this build."
+                    },
+                    message = if (failedPackage == null) {
+                        "Extension installation finished."
+                    } else {
+                        state.message
+                    },
+                )
+            }
+        }
+    }
+
+    fun clearExtensionError() {
+        extras.update { it.copy(extensionError = null) }
+    }
+
+    private fun buildExtensionCategories(
+        data: ExtensionDataState,
+        installing: Set<String>,
+    ): List<ExtensionCategoryUi> {
+        val installedNames = data.packages.map { it.packageName }.toSet()
+        val verifiedSignerHashes = data.repositories.flatMap { it.signingKeyHashes }.toSet()
+        return ContentCategory.entries.map { category ->
+            val preview = installPlanner.previewForCategory(
+                category = category,
+                packages = data.packages,
+                sourceEntries = data.sourceEntries,
+                installed = installedNames,
+                trustedSignerHashes = verifiedSignerHashes,
+            )
+            val packagesByName = preview.uniquePackages.associateBy { it.packageName }
+            val sources = data.sourceEntries
+                .filter { entry ->
+                    category in SourceCategoryResolver.categoriesOf(entry.id, entry.categories)
+                }
+                .map { entry ->
+                    val pkg = packagesByName[entry.extensionPackageId]
+                    ExtensionSourceUi(
+                        id = entry.id,
+                        name = entry.name,
+                        packageName = entry.extensionPackageId,
+                        repositoryId = pkg?.repositoryId,
+                        installed = entry.extensionPackageId in installedNames,
+                        packageAvailable = pkg != null,
+                        installing = entry.extensionPackageId in installing,
+                    )
+                }
+            ExtensionCategoryUi(
+                category = category,
+                label = categoryLabel(category),
+                sources = sources,
+                uniquePackageCount = preview.uniquePackageCount,
+                packageNamesToInstall = preview.toInstall.map { it.packageName }.filter { it !in installing },
+                rejectedCount = preview.rejectedPackages.size,
+            )
+        }
+    }
+
+    private fun categoryLabel(category: ContentCategory): String = when (category) {
+        ContentCategory.MANGA -> "Manga"
+        ContentCategory.MANHWA -> "Manhwa"
+        ContentCategory.MANHUA -> "Manhua"
+        ContentCategory.WEBTOON -> "Webtoon"
+        ContentCategory.COMICS -> "Comics"
+        ContentCategory.LIGHT_NOVEL -> "Light Novel"
+    }
 
     fun chooseDirectory(uri: String) {
         viewModelScope.launch {

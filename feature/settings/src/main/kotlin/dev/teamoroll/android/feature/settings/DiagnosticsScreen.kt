@@ -13,10 +13,11 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.LazyRow
-import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.lazy.FlowRow
+  import androidx.compose.foundation.lazy.LazyColumn
+  import androidx.compose.foundation.lazy.LazyRow
+  import androidx.compose.foundation.lazy.items
+  import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material3.AlertDialog
@@ -212,23 +213,23 @@ fun DiagnosticsScreen(
                     style = MaterialTheme.typography.titleSmall,
                     modifier = Modifier.padding(horizontal = TeAmoSpacing.screenHorizontal),
                 )
-                LazyRow(
+                FlowRow(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    wrapFlowAlignment = WrapFlowAlignment.start,
                     contentPadding = PaddingValues(horizontal = TeAmoSpacing.screenHorizontal, vertical = 4.dp),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
-                    item(key = "filter-all") {
-                        FilterChip(
-                            selected = state.filter == null,
-                            onClick = { onFilter(null) },
-                            label = { Text("All") },
-                        )
-                    }
-                    items(DiagnosticCategory.entries, key = { "filter-${it.name}" }) { category ->
-                        FilterChip(
-                            selected = state.filter == category,
-                            onClick = { onFilter(category) },
-                            label = { Text(category.label) },
-                        )
+                    FilterChip(
+                        selected = state.filter == null,
+                        onClick = { onFilter(null) },
+                        label = { Text("All") },
+                    )
+                     items(DiagnosticCategory.entries, key = { "filter-${it.name}" }) { category ->
+                         FilterChip(
+                             selected = state.filter == category,
+                             onClick = { onFilter(category) },
+                             label = { Text(category.label) },
+                         )
                     }
                 }
             }

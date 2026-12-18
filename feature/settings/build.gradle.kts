@@ -6,6 +6,7 @@ dependencies {
     implementation(project(":domain:downloads"))
     implementation(project(":domain:catalog"))
     implementation(project(":domain:playback"))
+    implementation(project(":domain:extension"))
     implementation(libs.coil)
     implementation(libs.androidx.lifecycle.runtime.ktx)
 }

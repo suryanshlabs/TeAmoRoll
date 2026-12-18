@@ -15,6 +15,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -22,8 +23,12 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
@@ -54,6 +59,8 @@ fun ManageSourcesRoute(
         onProviderEnabled = viewModel::setProviderEnabled,
         onExperimentalPlaybackEnabled = viewModel::setExperimentalPlaybackEnabled,
         onTestPlayback = onTestPlayback,
+        onInstallExtensionPackages = viewModel::installExtensionPackages,
+        onClearExtensionError = viewModel::clearExtensionError,
     )
 }
 
@@ -64,6 +71,8 @@ fun ManageSourcesScreen(
     onProviderEnabled: (String, Boolean) -> Unit,
     onExperimentalPlaybackEnabled: (String, Boolean) -> Unit = { _, _ -> },
     onTestPlayback: (title: String, url: String) -> Unit = { _, _ -> },
+    onInstallExtensionPackages: (List<String>) -> Unit = {},
+    onClearExtensionError: () -> Unit = {},
 ) {
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
@@ -360,6 +369,69 @@ fun ManageSourcesScreen(
                     "They are not in-app playback providers.",
             )
         }
+
+        // D. Extension sources (Mihon-compatible extension layer)
+        item(key = "extension-header") {
+            SourceSectionHeader(
+                index = "D",
+                title = "Extension sources (loader not connected)",
+                subtitle = "Mihon-compatible extension package metadata. The real extension loader is not connected in this build, " +
+                    "so no Mihon extension can be installed, loaded or registered as a working source. Only real discovered sources appear here.",
+            )
+        }
+        val hasExtensionSources = state.extensionCategories.any { it.sources.isNotEmpty() }
+        if (!hasExtensionSources && state.extensionError == null) {
+            item(key = "extension-empty") {
+                SourceInfoCard(
+                    title = "No extension sources are active",
+                    body = "Extension metadata can be stored locally, but the extension loader is not connected. " +
+                        "Package discovery, installation and source registration are unavailable. " +
+                        "Existing anime catalogue sources above are not affected.",
+                )
+            }
+        }
+        if (state.extensionError != null) {
+            item(key = "extension-error") {
+                Surface(
+                    shape = RoundedCornerShape(16.dp),
+                    color = MaterialTheme.colorScheme.errorContainer,
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = TeAmoSpacing.screenHorizontal),
+                ) {
+                    Row(
+                        modifier = Modifier.padding(start = 14.dp, end = 6.dp, top = 6.dp, bottom = 6.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text(
+                            text = state.extensionError,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onErrorContainer,
+                            modifier = Modifier.weight(1f),
+                        )
+                        TextButton(onClick = onClearExtensionError) { Text("OK") }
+                    }
+                }
+            }
+        }
+        if (hasExtensionSources) {
+            items(state.extensionCategories.filter { it.sources.isNotEmpty() }, key = { "extension-category-${it.category.name}" }) { category ->
+                ExtensionCategoryCard(
+                    category = category,
+                    installing = state.installingExtensionPackages,
+                    loaderConnected = state.extensionLoaderConnected,
+                    onInstall = onInstallExtensionPackages,
+                )
+            }
+        }
+        item(key = "extension-note") {
+            Text(
+                text = "Extension categories: Manga, Manhwa, Manhua, Webtoon, Comics and Light Novel. " +
+                    "Install actions are disabled while the real extension loader is not connected. " +
+                    "No Mihon source is registered or usable until a real compatible extension is loaded by the runtime.",
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(horizontal = TeAmoSpacing.screenHorizontal),
+            )
+        }
     }
 }
 
@@ -444,6 +516,160 @@ private fun CatalogSourceCard(
                     color = MaterialTheme.colorScheme.tertiary,
                 )
             }
+        }
+    }
+}
+
+@Composable
+private fun ExtensionCategoryCard(
+    category: ExtensionCategoryUi,
+    installing: Set<String>,
+    loaderConnected: Boolean,
+    onInstall: (List<String>) -> Unit,
+) {
+    var expanded by remember(category.category) { mutableStateOf(false) }
+    var showPreview by remember(category.category) { mutableStateOf(false) }
+    val busy = category.packageNamesToInstall.any { it in installing }
+    Surface(
+        shape = RoundedCornerShape(16.dp),
+        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+        modifier = Modifier.fillMaxWidth().padding(horizontal = TeAmoSpacing.screenHorizontal),
+    ) {
+        Column(modifier = Modifier.padding(14.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(category.label, style = MaterialTheme.typography.titleMedium)
+                    Text(
+                        text = "${category.sources.size} discovered · ${category.installedCount} installed",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                if (category.sources.isNotEmpty()) {
+                    TextButton(onClick = { expanded = !expanded }) {
+                        Text(if (expanded) "Hide sources" else "Show sources")
+                    }
+                }
+            }
+            if (category.rejectedCount > 0) {
+                Spacer(Modifier.height(4.dp))
+                Text(
+                    text = "${category.rejectedCount} package variant(s) were rejected because of a conflicting or untrusted identity.",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.error,
+                )
+            }
+            if (category.sources.isEmpty()) {
+                Spacer(Modifier.height(4.dp))
+                Text(
+                    text = "No discovered sources in this category. Only real extension sources appear here.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            } else {
+                Spacer(Modifier.height(8.dp))
+                OutlinedButton(
+                    onClick = { showPreview = true },
+                    enabled = loaderConnected && category.toInstallCount > 0 && !busy,
+                ) {
+                    Text(
+                        when {
+                            !loaderConnected -> "Install unavailable (loader not connected)"
+                            category.toInstallCount > 0 -> "Install all (${category.toInstallCount} unique packages)"
+                            busy -> "Installing…"
+                            else -> "All available sources installed"
+                        },
+                    )
+                }
+                if (expanded) {
+                    Spacer(Modifier.height(6.dp))
+                    category.sources.forEach { source ->
+                        ExtensionSourceRow(
+                            source = source,
+                            loaderConnected = loaderConnected,
+                            onInstall = onInstall,
+                        )
+                    }
+                }
+            }
+        }
+    }
+
+    if (showPreview) {
+        AlertDialog(
+            onDismissRequest = { showPreview = false },
+            title = { Text("Install all ${category.label} sources") },
+            text = {
+                Text(
+                    "This installs ${category.toInstallCount} unique package(s) after deduplication " +
+                        "(${category.uniquePackageCount} unique available for this category). " +
+                        "A package shared between categories is downloaded and installed only once.",
+                )
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        showPreview = false
+                        onInstall(category.packageNamesToInstall)
+                    },
+                ) {
+                    Text("Install")
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showPreview = false }) { Text("Cancel") }
+            },
+        )
+    }
+}
+
+@Composable
+private fun ExtensionSourceRow(
+    source: ExtensionSourceUi,
+    loaderConnected: Boolean,
+    onInstall: (List<String>) -> Unit,
+) {
+    var showDetails by remember(source.id, source.packageName) { mutableStateOf(false) }
+    Column(modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Column(modifier = Modifier.weight(1f)) {
+                Text(source.name, style = MaterialTheme.typography.titleSmall)
+                Text(
+                    text = when {
+                        source.installed && !loaderConnected -> "Package stored · loader not connected"
+                        source.installed -> "Installed"
+                        !source.packageAvailable -> "Package not available"
+                        source.installing -> "Installing…"
+                        !loaderConnected -> "Package found · not installed"
+                        else -> "Available to install"
+                    },
+                    style = MaterialTheme.typography.labelSmall,
+                    color = if (!source.packageAvailable && !source.installed) {
+                        MaterialTheme.colorScheme.error
+                    } else {
+                        MaterialTheme.colorScheme.onSurfaceVariant
+                    },
+                )
+            }
+            when {
+                source.installed -> MetaPill(if (loaderConnected) "Installed" else "Not active")
+                !source.packageAvailable -> MetaPill("Package not found")
+                !loaderConnected -> MetaPill("Install unavailable")
+                else -> OutlinedButton(
+                    onClick = { onInstall(listOf(source.packageName)) },
+                    enabled = !source.installing,
+                ) {
+                    Text(if (source.installing) "Installing…" else "Install")
+                }
+            }
+        }
+        TextButton(onClick = { showDetails = !showDetails }) {
+            Text(if (showDetails) "Hide details" else "Details")
+        }
+        if (showDetails) {
+            Text("Package: ${source.packageName}", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text("Repository: ${source.repositoryId ?: "unknown"}", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text("Source ID: ${source.id}", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
     }
 }

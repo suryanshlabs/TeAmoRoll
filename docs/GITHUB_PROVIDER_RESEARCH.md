@@ -141,6 +141,58 @@ To test the Media3 pipeline without unlicensed anime content, two public test as
 
 These test streams are for player-pipeline testing only. They are not metadata providers and are not evidence that any anime provider works. Their code is isolated so the whole experimental catalog can be removed easily.
 
+## Fourth pass (2026-12-17): selected GitHub API experiment
+
+### Selection
+
+`cedya77/anime-offline-database` is the only GitHub-hosted candidate with a
+real documented API path and a licence that allows use with attribution:
+
+- Repository: https://github.com/cedya77/anime-offline-database
+- Licence: ODbL v1.0 + Database Contents License v1.0 (attribution to the
+  project and manami-project; share-alike for redistributed databases).
+- API: GitHub REST API `GET https://api.github.com/repos/cedya77/anime-offline-database/releases/latest`
+  (documented at https://docs.github.com/en/rest/releases/releases).
+- Asset (current implementation, corrected 2026-12-18): `anime-offline-database.jsonl`
+  from the latest release. Checked on 2026-12-18: release `2026-50`,
+  published 2026-12-13, 61,585,415 bytes. The repository also publishes
+  `anime-offline-database.jsonl.zst` (5,993,779 bytes) and a minified JSON
+  asset; zstd is not used because the project has no verified Android zstd
+  decoder dependency, and the 61.5 MB minified JSON is not downloaded.
+- Data shape: one metadata line (`license`, `lastUpdate`, `$schema`) followed
+  by one anime JSON object per line (title, synonyms, type, episodes, status,
+  animeSeason, picture/thumbnail, duration, score, studios, tags, sources).
+- Limits: unauthenticated GitHub REST is 60 requests/hour. The provider
+  persists `X-RateLimit-*` / `Retry-After` state, sends `If-None-Match` with
+  the saved ETag, accepts HTTP 304, checks at most every 6 hours, and embeds
+  no token.
+- Classification: **metadata provider only** (catalogue metadata). It has no
+  streaming or playback links, so it is not labelled as an anime streaming
+  source and is not placed in the playback registry.
+
+### Architecture of the integrated experiment
+
+- Native metadata adapter in `data:catalog/GitHubAnimeDatabaseProvider.kt`
+  behind the existing `AnimeMetadataProvider` interface. It is not an extension
+  APK and not wrapped as a fake extension.
+- OFF by default; enabled per user in Settings → Manage sources. When off, the
+  registry excludes it and no request is made. If turned off during a search,
+  the late result is dropped.
+- Streams `anime-offline-database.jsonl` line by line into a disk-backed Room
+  index in schema version 2 (`github_anime_entries`, `github_anime_meta`).
+  Search, filters, home, details and pagination use SQL queries with
+  `LIMIT/OFFSET`; the full dataset is never kept in RAM. The earlier in-memory
+  minified-JSON snapshot from the first experiment was removed.
+- New releases are inserted into a new generation. The current generation remains
+  active until parsing and insertion commit; failed or cancelled downloads
+  discard staging rows. The previous local dataset is kept when an offline or
+  rate-limited refresh fails.
+- Attribution for both `cedya77/anime-offline-database` and `manami-project`,
+  the ODbL v1.0 + DbCL v1.0 licence links and share-alike terms are shown in
+  Manage sources and Settings → About → Open source licences. See
+  [OPEN_SOURCE_LICENSES.md](OPEN_SOURCE_LICENSES.md).
+- No scraper, HTML parser, WebView extraction, CAPTCHA bypass or DRM logic.
+
 ### Outcome of the third pass
 
 - Metadata registry unchanged: **Tenrai** and **Kitsu** only.

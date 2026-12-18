@@ -21,8 +21,8 @@ android {
     namespace = "dev.teamoroll.android"
     defaultConfig {
         applicationId = "dev.teamoroll.android"
-        versionCode = 4
-        versionName = "1.3.0"
+        versionCode = 6
+        versionName = "1.4.0-ext.1"
         vectorDrawables { useSupportLibrary = true }
     }
     signingConfigs {
@@ -98,15 +98,20 @@ dependencies {
     implementation(project(":domain:library"))
     implementation(project(":domain:playback"))
     implementation(project(":domain:downloads"))
+    implementation(project(":domain:extension"))
     implementation(project(":domain:storage"))
 
     implementation(project(":data:catalog"))
     implementation(project(":data:library"))
     implementation(project(":data:playback"))
     implementation(project(":data:downloads"))
+    implementation(project(":data:extension"))
     implementation(project(":data:storage"))
 
     implementation(project(":feature:home"))
+    implementation(project(":feature:discover"))
+    implementation(project(":feature:more"))
+    implementation(project(":feature:web"))
     implementation(project(":feature:search"))
     implementation(project(":feature:details"))
     implementation(project(":feature:player"))

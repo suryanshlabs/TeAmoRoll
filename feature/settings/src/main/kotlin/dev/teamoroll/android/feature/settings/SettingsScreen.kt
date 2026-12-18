@@ -56,6 +56,7 @@ fun SettingsRoute(
     onManageSources: () -> Unit,
     onManageLibraries: () -> Unit,
     onOpenLogs: () -> Unit,
+    onOpenLicenses: () -> Unit,
     viewModel: SettingsViewModel = hiltViewModel(),
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
@@ -83,6 +84,7 @@ fun SettingsRoute(
         onManageSources = onManageSources,
         onManageLibraries = onManageLibraries,
         onOpenLogs = onOpenLogs,
+        onOpenLicenses = onOpenLicenses,
     )
 }
 
@@ -136,6 +138,7 @@ fun SettingsScreen(
     onManageSources: () -> Unit,
     onManageLibraries: () -> Unit,
     onOpenLogs: () -> Unit,
+    onOpenLicenses: () -> Unit,
 ) {
     val settings = state.settings
     var confirmCacheClear by remember { mutableStateOf<CacheCategory?>(null) }
@@ -401,13 +404,23 @@ fun SettingsScreen(
                     BrandLogo(size = 48.dp)
                     Spacer(Modifier.width(12.dp))
                     Column(modifier = Modifier.weight(1f)) {
-                        Text("TeAmoRoll 1.3.0", style = MaterialTheme.typography.titleSmall)
+                        Text("TeAmoRoll 1.3.1", style = MaterialTheme.typography.titleSmall)
                         Text(
                             text = "Anime discovery. One personal library. Personal project. No accounts, no ads, no analytics.",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                     }
+                }
+                Column(modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 8.dp)) {
+                    OutlinedButton(onClick = onOpenLicenses) { Text("Open source licences") }
+                    Spacer(Modifier.height(6.dp))
+                    Text(
+                        text = "Attribution for Anime Offline Database (cedya77/anime-offline-database and manami-project), " +
+                            "ODbL v1.0 + DbCL v1.0 share-alike terms, and metadata provider notes.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
                 }
             }
         }

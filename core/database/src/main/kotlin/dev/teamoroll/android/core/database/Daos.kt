@@ -6,7 +6,9 @@ import androidx.room.Embedded
 import androidx.room.Insert
 import androidx.room.OnConflictStrategy
 import androidx.room.Query
+import androidx.room.RawQuery
 import androidx.room.Upsert
+import androidx.sqlite.db.SupportSQLiteQuery
 import kotlinx.coroutines.flow.Flow
 
 @Dao
@@ -242,4 +244,34 @@ interface PreferenceDao {
 
     @Query("DELETE FROM user_preferences WHERE `key` = :key")
     suspend fun delete(key: String)
+}
+
+@Dao
+interface GitHubAnimeDao {
+    @Query("SELECT * FROM github_anime_meta WHERE `key` = :key LIMIT 1")
+    suspend fun getMeta(key: String): GitHubAnimeMetaEntity?
+
+    @Upsert
+    suspend fun upsertMeta(meta: GitHubAnimeMetaEntity)
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertEntries(entries: List<GitHubAnimeEntryEntity>)
+
+    @Query("SELECT * FROM github_anime_entries WHERE generation = :generation AND id = :id LIMIT 1")
+    suspend fun findById(generation: Long, id: String): GitHubAnimeEntryEntity?
+
+    @Query("DELETE FROM github_anime_entries WHERE generation = :generation")
+    suspend fun deleteGeneration(generation: Long)
+
+    @Query("DELETE FROM github_anime_entries WHERE generation != :generation")
+    suspend fun deleteOtherGenerations(generation: Long)
+
+    @Query("DELETE FROM github_anime_entries")
+    suspend fun clearEntries()
+
+    @Query("DELETE FROM github_anime_meta")
+    suspend fun clearMeta()
+
+    @RawQuery(observedEntities = [GitHubAnimeEntryEntity::class])
+    suspend fun rawEntries(query: SupportSQLiteQuery): List<GitHubAnimeEntryEntity>
 }

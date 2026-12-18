@@ -26,6 +26,7 @@ import javax.inject.Singleton
 @Singleton
 class OfflineDownloadManager @Inject constructor(@ApplicationContext private val context: Context) {
 
+    @OptIn(UnstableApi::class)
     private val databaseProvider: StandaloneDatabaseProvider by lazy {
         StandaloneDatabaseProvider(context.applicationContext)
     }

@@ -11,4 +11,5 @@ object CatalogProviderIds {
     const val TENRAI = "tenrai"
     const val KITSU = "kitsu"
     const val JIKAN = "jikan"
+    const val GITHUB_ANIME_DATABASE = "github_anime_database"
 }

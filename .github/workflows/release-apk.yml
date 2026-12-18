@@ -2,16 +2,38 @@ name: Release APKs
 
 on:
   workflow_dispatch:
+    inputs:
+      ref:
+        description: 'Git ref to build (branch or tag)'
+        required: false
+        default: 'feature/mihon-integration'
+      tag:
+        description: 'Release tag to create (defaults to v1.3.1-mihon-preview.<run number>)'
+        required: false
+        default: ''
+  push:
+    tags:
+      - 'v*'
+
+concurrency:
+  group: release-apk-${{ github.ref }}
+  cancel-in-progress: false
 
 permissions:
   contents: write
 
+env:
+  GH_TOKEN: ${{ github.token }}
+
 jobs:
   build-and-upload:
     runs-on: ubuntu-latest
+    timeout-minutes: 45
     steps:
-      - name: Check out main
+      - name: Check out requested ref
         uses: actions/checkout@v4
+        with:
+          ref: ${{ (github.event_name == 'workflow_dispatch' && inputs.ref) || github.ref }}
 
       - name: Set up JDK 17
         uses: actions/setup-java@v4
@@ -25,38 +47,83 @@ jobs:
           ANDROID_SDK_ROOT: /usr/local/lib/android/sdk
         run: |
           set -euo pipefail
-          SDKMANAGER=/usr/local/lib/android/sdk/cmdline-tools/latest/bin/sdkmanager
+          SDKMANAGER="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
+          if [ ! -x "$SDKMANAGER" ]; then
+            SDKMANAGER="$(command -v sdkmanager)"
+          fi
           yes | "$SDKMANAGER" --licenses > /dev/null || true
-          "$SDKMANAGER" "platforms;android-35" "build-tools;35.0.0"
+          "$SDKMANAGER" "platforms;android-35" "build-tools;34.0.0"
+          echo "ANDROID_HOME=$ANDROID_HOME" >> "$GITHUB_ENV"
+          echo "ANDROID_SDK_ROOT=$ANDROID_SDK_ROOT" >> "$GITHUB_ENV"
 
       - name: Set up Gradle 8.9
         uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: "8.9"
 
+      - name: Run unit tests
+        run: gradle --no-daemon test
+
       - name: Build debug and release APKs
-        run: gradle --no-daemon :app:assembleDebug :app:assembleRelease
+        run: |
+          gradle --no-daemon :app:assembleDebug
+          gradle --no-daemon :app:assembleRelease
+
+      - name: Verify APKs
+        run: |
+          set -euo pipefail
+          DEBUG_APK=app/build/outputs/apk/debug/app-debug.apk
+          RELEASE_APK=app/build/outputs/apk/release/app-release.apk
+          if [ ! -s "$RELEASE_APK" ]; then
+            RELEASE_APK=app/build/outputs/apk/release/app-release-unsigned.apk
+          fi
+          for APK in "$DEBUG_APK" "$RELEASE_APK"; do
+            if [ ! -s "$APK" ]; then
+              echo "::error::APK missing or empty: $APK"
+              exit 1
+            fi
+            echo "APK ready: $APK ($(stat -c %s "$APK") bytes)"
+          done
 
       - name: Prepare release assets
         run: |
           set -euo pipefail
+          VERSION_NAME=$(sed -n 's/.*versionName = "\([^"]*\)".*/\1/p' app/build.gradle.kts)
+          DEBUG_APK=app/build/outputs/apk/debug/app-debug.apk
+          RELEASE_APK=app/build/outputs/apk/release/app-release.apk
+          RELEASE_NAME=TeAmoRoll-${VERSION_NAME}-mihon-preview-release.apk
+          if [ ! -s "$RELEASE_APK" ]; then
+            RELEASE_APK=app/build/outputs/apk/release/app-release-unsigned.apk
+            RELEASE_NAME=TeAmoRoll-${VERSION_NAME}-mihon-preview-release-unsigned.apk
+          fi
           mkdir -p release-assets
-          cp app/build/outputs/apk/debug/app-debug.apk release-assets/TeAmoRoll-debug.apk
-          cp app/build/outputs/apk/release/app-release-unsigned.apk release-assets/TeAmoRoll-release-unsigned.apk
-          cd release-assets
-          sha256sum TeAmoRoll-debug.apk TeAmoRoll-release-unsigned.apk > TeAmoRoll-checksums.txt
-          cat TeAmoRoll-checksums.txt
+          cp "$DEBUG_APK" "release-assets/TeAmoRoll-${VERSION_NAME}-mihon-preview-debug.apk"
+          cp "$RELEASE_APK" "release-assets/$RELEASE_NAME"
+          (cd release-assets && sha256sum TeAmoRoll-${VERSION_NAME}-mihon-preview-debug.apk "$RELEASE_NAME" > TeAmoRoll-checksums.txt)
+          cat release-assets/TeAmoRoll-checksums.txt
 
-      - name: Upload APKs to GitHub Release
-        uses: softprops/action-gh-release@v2
-        with:
-          tag_name: v1.3.0-beta
-          name: TeAmoRoll v1.3.0-beta (Error & Logs + experimental playback test sources)
-          body_path: .github/release-notes.md
-          prerelease: true
-          make_latest: false
-          overwrite_files: true
-          files: |
-            release-assets/TeAmoRoll-debug.apk
-            release-assets/TeAmoRoll-release-unsigned.apk
-            release-assets/TeAmoRoll-checksums.txt
+      - name: Create release and upload assets
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          if [ "$GITHUB_EVENT_NAME" = "push" ]; then
+            TAG="${GITHUB_REF_NAME}"
+          else
+            TAG="${{ inputs.tag }}"
+          fi
+          if [ -z "$TAG" ]; then
+            TAG="v1.3.1-mihon-preview.${GITHUB_RUN_NUMBER}"
+          fi
+          VERSION_NAME=$(sed -n 's/.*versionName = "\([^"]*\)".*/\1/p' app/build.gradle.kts)
+          TITLE="TeAmoRoll ${VERSION_NAME} — Mihon Integration Preview"
+          if ! git rev-parse -q --verify "$TAG" >/dev/null; then
+            git tag "$TAG"
+            git push origin "$TAG"
+          fi
+          if gh release view "$TAG" > /dev/null 2>&1; then
+            gh release upload "$TAG" --clobber release-assets/*
+          else
+            gh release create "$TAG" --title "$TITLE" --prerelease --notes-file .github/release-notes-mihon-preview.md
+            gh release upload "$TAG" --clobber release-assets/*
+          fi

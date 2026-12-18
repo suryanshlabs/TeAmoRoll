@@ -59,11 +59,29 @@ No device or emulator was available in the build environment (no KVM), so the fo
 23. Trigger an uncaught exception in a debug build (or simulate by failing a provider) and reopen the app: prior diagnostic entries are still present. Confirm the app does not crash when the diagnostics file cannot be written.
 24. Confirm clear cache (image, temporary, metadata) never deletes exported downloads, managed offline downloads, Library rows or watch progress.
 
-## Latest local verification (2026-12-17, version 1.3.0 / versionCode 4)
+## Extension and GitHub provider tests added
 
-- `gradle --no-daemon test :app:assembleDebug`: **BUILD SUCCESSFUL**. 144 distinct test cases across 19 test classes; 191 test executions in 26 XML files (debug and release variants where both ran); 0 failures, 0 errors, 0 skipped.
-- `gradle --no-daemon :core:model:test :core:navigation:test :app:assembleRelease`: **BUILD SUCCESSFUL**. Release APK is unsigned because no `TEAMO_*` signing secrets are configured.
-- `gradle --no-daemon :app:lintDebug`: **BUILD SUCCESSFUL** with 0 errors and 77 warnings (mostly newer-dependency/newer-Android-version notices); HTML report at `app/build/reports/lint-results-debug.html`.
-- `aapt2 dump badging`: package `dev.teamoroll.android`, versionName `1.3.0`, versionCode `4`, label `TeAmoRoll`, adaptive launcher icon present.
-- `apksigner verify`: debug APK verifies with the debug key; release APK correctly reports unsigned (`DOES NOT VERIFY: Missing META-INF/MANIFEST.MF`).
-- Endpoint checks (not playback tests): both public experimental test stream URLs returned HTTP 200. Real-device playback and UI checks remain outstanding.
+| Module | Test | Covers |
+|---|---|---|
+| `domain:extension` | `PackageDeduplicatorTest` | Package name + repository + signing identity deduplication, conflicting repository/signing rejection, untrusted signer rejection, integrity conflict, invalid package |
+| `domain:extension` | `InstallPlannerTest` | Category selection, installed skip, shared package once across categories, preview unique package count, failure release/retry, cancellation, conflict exclusion |
+| `domain:extension` | `SourceCategoryResolverTest` | Declared categories, verified overrides, unknown/unclassified IDs never guessed from names, blank IDs |
+| `data:extension` | `ExtensionDataCodecTest` | Explicit JSON round trips, missing fields, unknown enum fallback, malformed top-level corruption error, blank values |
+| `data:catalog` | `GitHubAnimeDatabaseProviderTest` | GitHub release JSON parsing, OFF-by-default no requests, streamed JSONL insert, search/filter/pagination/details/home/top/genres, 6-hour cache reuse, ETag/If-None-Match, HTTP 304 reuse, new-generation commit, failed/malformed download keeps old generation and discards staging rows, persisted 403 and 429/Retry-After blocking with zero follow-up requests, offline cache fallback and backoff, first-load offline error, cancellation during release and download, missing asset error, bounded 250-row insert batches for 1,200 rows, clearCache |
+| `data:catalog` | `GitHubDatabaseStreamParserTest` | JSONL metadata-line skip, BOM/blank lines, compact field mapping and stable IDs, malformed line rejection, generated 60,000-entry stream retained heap under 24 MB (JVM only; not a device memory test) |
+| `data:catalog` | `GitHubRateLimitPolicyTest` | Exhausted quota blocks before request until reset, header parsing, 403 remaining zero vs ordinary 403, 429 Retry-After seconds and HTTP date, default 60-second backoff, quota persistence round trip |
+
+## Latest local verification (2026-12-18, version 1.3.1 / versionCode 5)
+
+- `gradle --no-daemon test`: **BUILD SUCCESSFUL** in 56s (incremental; the first full run with `:app:assembleDebug` took 11m 18s). 288 test executions in 38 XML files across 27 test classes; 0 failures, 0 errors, 0 skipped.
+- `gradle --no-daemon test :app:assembleDebug`: **BUILD SUCCESSFUL**. Debug APK: `app/build/outputs/apk/debug/app-debug.apk` (26,372,015 bytes, SHA-256 `ba221b58cdd956721868e0af4328ff0a8e3aa2ed0f69c70e7dff76a93181777a`).
+- `gradle --no-daemon :app:assembleRelease`: **BUILD SUCCESSFUL** in 4m 7s with R8 minify/resource shrink. Output `app-release-unsigned.apk` (4,526,033 bytes, SHA-256 `6266fc186bb527ff88286e53ea250c9a47fbf570d29a5e1dfdf3e0092ff97b1c`) because no `TEAMO_*` signing secrets are set. The release APK is **unsigned**.
+- `gradle --no-daemon :app:lintDebug`: **BUILD SUCCESSFUL** in 4m 16s. Report `app/build/reports/lint-results-debug.html`: 0 errors, 77 warnings (mostly dependency-version notices).
+- Package identity remains `dev.teamoroll.android`, versionName `1.3.1`, versionCode `5`. Room schema version 2 with `MIGRATION_1_2`; schema 2 exported to `core/database/schemas/`.
+- Large-dataset JVM test: 60,000 generated JSONL entries streamed in about 0.82s with no collection in the parser. Retained heap after GC was +3,936 bytes and -53,184 bytes in the two test variants (JVM noise), far below the 24 MB assertion limit. This is a JVM parser measurement only, not Android/3 GB device memory testing.
+- Real release asset smoke test (build environment, JVM parser only): downloaded `anime-offline-database.jsonl` from release `2026-50` (61,585,415 bytes; 38,744 anime lines plus one metadata line). The parser accepted 34,294 entries with a stable MAL/AniList/Kitsu ID in 1,399 ms. The other 4,450 entries have no MAL, AniList or Kitsu source ID and are skipped. This was a temporary test against the real file; Room persistence and UI flows were not run on a device.
+- Query SQL was checked against an in-memory SQLite copy of schema 2 (search, genre/year filter, LIMIT/OFFSET ordering). Room itself and `MIGRATION_1_2` were not executed on an Android device or emulator in this environment.
+- **Not device-tested (no Android device/emulator/KVM):** Compose layout of the new Open source licences screen, Manage Sources states, provider toggle, real in-app asset download, Room index persistence/query speed and memory use on a low-memory device, and portrait/landscape screens.
+- GitHub endpoints checked from the build environment only: release `2026-50` metadata and JSONL asset reachable and parseable. In-app HTTP download, ETag/304 and 403/429 handling were verified with JVM fakes/unit tests, not against a live rate-limited device session.
+- Mihon upstream `:source-api:assembleDebug` previously succeeded alone with JDK 21/Gradle 9.8.2. No real extension APK has been loaded or run on a device; Manage Sources disables extension install actions and states that the loader is not connected. See `docs/MIHON_UPSTREAM.md`.
+- Real-device playback and UI checks from earlier releases remain outstanding.
