@@ -2,20 +2,96 @@
 
 These rules are binding for every change in the TeAmoRoll repository.
 
-1. **Brand**: The product name is **TeAmoRoll** everywhere (code, UI, docs, APK label, package `dev.teamoroll.android`).
-2. **No piracy**: Never scrape streaming sites, embed unofficial streams, or bypass DRM or paywalls. In-app playback uses only authorised providers with a documented integration agreement, local user-selected files, or the user's own exported downloads.
-3. **No fake URLs**: Never hard-code placeholder, guessed, or invented stream/API URLs. Every endpoint in the codebase must be real and reachable, or absent.
-4. **No backend**: The app is local-first. There is no TeAmoRoll server, account system, sync, or telemetry.
-5. **No ads, analytics, or accounts**: Do not add advertising SDKs, analytics, crash reporting, or login flows.
-6. **Metadata sources**: Tenrai (`https://api.tenrai.org/v1`) and Kitsu (`https://kitsu.io/api/edge`, public read-only GETs) are the enabled metadata providers. AniList GraphQL is not registered: its terms prohibit use in competing anime list/tracker apps. The public Jikan API is discontinued (issue #613, 1 October 2026) and must stay disabled; it appears only as an informational "not available" row. Metadata providers must stay separate from the authorised playback provider registry.
-7. **Manual downloads only**: A download starts only after an explicit user confirmation dialog. Streaming playback must never trigger a download automatically.
-8. **Defaults**: Data Saver is OFF by default. Wi-Fi-only downloads is ON by default. Connections per download is 2 by default (allowed 2/4/8/16/32). Simultaneous episode downloads is 1 by default (allowed 1/2/3).
-9. **Storage permissions**: Request no legacy storage permissions (`READ/WRITE_EXTERNAL_STORAGE`, `MANAGE_EXTERNAL_STORAGE`). Use the Storage Access Framework (`ACTION_OPEN_DOCUMENT_TREE`, `ACTION_OPEN_DOCUMENT`) and app-private storage only.
-10. **Downloads folder layout**: Exported files live under `TeAmoRoll/<Anime>/Season NN/Episode NN.ext` (or `TeAmoRoll/<Anime>/Movie.ext` for movies) inside the user-selected document tree.
-11. **Secrets and signing**: Never invent, generate, or commit signing keys, keystores, passwords, or API tokens. Release signing reads only `TEAMO_KEYSTORE_FILE`, `TEAMO_KEYSTORE_PASSWORD`, `TEAMO_KEY_ALIAS`, and `TEAMO_KEY_PASSWORD` from the environment. If they are absent, the release APK is unsigned and labelled as such.
-12. **No automatic publishing**: Do not push tags, publish releases, upload APKs to stores, or push to remotes unless the user asks explicitly.
-13. **Clean Architecture**: `feature -> domain <- data -> core`. Domain modules are pure JVM Kotlin with no Android imports. UI never talks to data sources directly; ViewModels use domain repositories.
-14. **Tests**: Pure logic must have JVM unit tests (file naming, identity resolution, catalogue merge, playback planning, download rules and range downloads, routing). Run tests before handing off changes.
-15. **Honest reporting**: State what was built and verified, and what was not verified on a device/emulator. Do not claim runtime behaviour that was not observed.
-16. **Offline degraded state**: Missing network, missing provider, missing metadata, or absent download folder must produce a clear, non-crashing state with retry where sensible.
-17. **Respect the user's device**: No hidden background work. Foreground download service only for user-confirmed downloads; notifications only for active downloads.
+**BRAND**: The product name is **TeAmoRoll** everywhere (code, UI, docs, APK label, package `dev.teamoroll.android`).
+
+**NO PII**: Never store or transmit personally identifiable information. No analytics, crash reporting beyond sanitized stacks, or login flows.
+
+**NO BACKEND**: The app is local-first. No TeAmoRoll server, no account system, no sync, no telemetry.
+
+---
+
+## PHASE 1 — CRASH (sabse pehle, feature se pehle)
+
+1. **APP_CRASH**: Reproduce `java.lang.IllegalArgumentException` on a real device from the logs at 14:38:34.742 and 14:38:48.873. Root cause was: the `discover/category/{category}` route was not registered in the NavHost. Fix: register every category route (`watch`, `read`, `manga`, `manhwa`, `manhua`, `webtoon`, `comics`, `light-novel`, `web`, `live-tv`) as a composable destination under the DISCOVER NavHost.
+
+2. **Navigation guard**: Every tile in DiscoverScreen must have a matching route in the navigation graph. Routes must come from one source of truth (`TeAmoDestinations` constants) and the graph must be built from those same constants. No hardcoded route strings in UI code. Add a test that asserts every Discover tile route exists in the graph.
+
+3. **Chips layout**: Error & Logs screen chips must use `FlowRow` (wrapping) or `LazyRow` (scrolling) — never a non-scrollable `Row`. All 7 chips (All + 6 categories) reachable, nothing clipped.
+
+4. **Global crash handler**: Validate at every entry point: null/empty id, bad Intent extra, bad class name. Sanitized stack trace for every `IllegalArgumentException`.
+
+5. **Debug APK verification**: `./gradlew :app:assembleDebug` must be green. Install on device. Tap the Discover tiles 5 times — no new crash in Error & Logs.
+
+6. **Phase 1 complete only when**: cold start passes, 10 launches crash-free, every tile route exists in the graph, chips layout verified, crash handler validated.
+
+---
+
+## PHASE 2 — EXTENSION ENGINE (asli runtime, POJO nahi)
+
+7. **Mihon-compatible runtime**: Implement the reading-side API surface — `SourceFactory`, `HttpSource`, `ParsedHttpSource`, `CatalogueSource`, `PagedSource`. Load APKs through `ChildFirstPathClassLoader`. Check the `versionName` `"lib-"` prefix and compare `libVersion`. Shared (`shared/exts`) and private (`exts/`) extension dirs. Dedupe by package, higher `versionCode` wins. An untrusted extension still loads, shows status `UNTRUSTED` + badge, and never crashes the app.
+
+8. **ExtensionStore data class + repository**: `indexUrl`, `name`, `badgeLabel`, `signingKey`, `isLegacy`. The store keeps fetch, upsert and remove operations. Changing a store's URL means delete-then-insert in one transaction.
+
+9. **Format detection**: Gunzip first, then sniff. First byte `[` = legacy JSON array, `{` = JSON object, otherwise protobuf (`index.pb`). Gzip is detected by the magic bytes `0x1F 0x8B`, never by the first byte of the compressed stream. If `repo.json` has `indexV2`, fetch that. Failures log to Diagnostics — never silently return an empty list.
+
+10. **Core extension seeding**: a `repo.json` whose `extensionList` entries each carry `pkg`, `apk`, `version`, `category`. Seeded on startup into Settings → Extensions.
+
+11. **Store browser defaults to a list — no auto-install**: install happens on tap. Auto-update-on-peak OFF.
+
+---
+
+## PHASE 3 — CATEGORY SEPARATION (naya UI)
+
+12. **Bottom nav / library tabs**: Anime (Web), Anime (Scraper), Anime (API), Manga, Manhwa, Manhwa 18+, Light Novel. Each section has its own source list and grid.
+
+13. **Extension Browser categories separate**: tapping LN shows only LN extensions. Section-to-store mapping comes from store metadata — not a hardcoded list in app code.
+
+14. **Settings structure**: Appearance → Library & Backup → Extensions → Sources → Playback → Ad blocking → Diagnostics.
+
+---
+
+## PHASE 4 — ANIME PLAYBACK (three separate stacks)
+
+15. **Web**: pure WebView, zero scraping. Load from an `https://` origin (required for Widevine EME and fullscreen). Handle `onShowCustomView` / `onHideCustomView`. Survive rotation.
+
+16. **Scraper**: extract m3u8 / HLS → Media3 ExoPlayer. If one extractor fails, the playback session must not die.
+
+17. **API**: fetch the stream URL from GitHub / the database, hand it straight to the player.
+
+18. **Player**: quality select, subtitle track, copy stream URL.
+
+---
+
+## PHASE 5 — WEBVIEW ADBLOCK
+
+19. **Network-level block**: via `shouldInterceptRequest` plus a cosmetic filter list.
+
+20. **"Using an ad blocker" notice dismisser**: injected JS, re-injected on `onPageFinished` (including SPA navigation). Graceful fallback on a white page; never break the site.
+
+---
+
+## PHASE 6 — DATA LAYER
+
+21. **Mihon/Tachiyomi backup import and export** (`.tachibk` compatible), plus the Aniyomi format. Round-trip test.
+
+22. **AniList + MAL OAuth2 PKCE** (besides Tenrai/Kitsu), read-only scrobble.
+
+23. **Library GitHub mirror sync** (backup-style) so sources and metadata stay portable for the user.
+
+---
+
+## PHASE 7 — QUALITY GATE
+
+24. **Report on every merge**: cold start pass, 10 launches crash-free, category tabs separate, extension install → browse → read → uninstall, backup round-trip, no source site name in app code, every Discover tile's route exists in the graph.
+
+25. **Git tag after every phase** (v2.0-p1, p2 …) — only on green. Dispatch the release workflow only when the build is green.
+
+26. **Every claim comes with evidence**: "which command → what output". No "done" without the output.
+
+---
+
+**Hard NOs**: No backend, no CDN proxy, no content hosting. No compile-time source list. No file-type hacks into another app's APK. No DRM decryption (Widevine stays as-is; playback runs through WebView EME).
+
+---
+
+**Design guarantee** (fundamental): The app does not scrape by itself — sources arrive at runtime through extensions. The app hosts zero content. Widevine is not decrypted; playback runs through WebView EME from an `https://` origin. All sources arrive at runtime from user-editable repo URLs. No CDN proxy, no Cloudflare bypass.
