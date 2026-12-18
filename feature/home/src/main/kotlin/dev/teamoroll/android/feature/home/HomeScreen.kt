@@ -58,7 +58,7 @@ fun HomeRoute(
     onAnimeClick: (Long) -> Unit,
     onContinueClick: (Long, Int) -> Unit,
     onGenreClick: (String) -> Unit,
-    onSearchAll: () -> Unit,
+    onSearchAll: (String) -> Unit,
     viewModel: HomeViewModel = hiltViewModel(),
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
@@ -78,7 +78,7 @@ fun HomeScreen(
     onAnimeClick: (Long) -> Unit,
     onContinueClick: (Long, Int) -> Unit,
     onGenreClick: (String) -> Unit,
-    onSearchAll: () -> Unit,
+    onSearchAll: (String) -> Unit,
     onRefresh: () -> Unit,
 ) {
     LazyColumn(modifier = Modifier.fillMaxSize()) {
@@ -210,7 +210,7 @@ fun HomeScreen(
                 SectionHeader(
                     title = "Genres",
                     actionLabel = "Browse all",
-                    onAction = onSearchAll,
+                    onAction = { onSearchAll("") },
                     modifier = Modifier.padding(top = TeAmoSpacing.lg),
                 )
             }

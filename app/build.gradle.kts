@@ -109,6 +109,9 @@ dependencies {
     implementation(project(":data:storage"))
 
     implementation(project(":feature:home"))
+    implementation(project(":feature:discover"))
+    implementation(project(":feature:more"))
+    implementation(project(":feature:web"))
     implementation(project(":feature:search"))
     implementation(project(":feature:details"))
     implementation(project(":feature:player"))

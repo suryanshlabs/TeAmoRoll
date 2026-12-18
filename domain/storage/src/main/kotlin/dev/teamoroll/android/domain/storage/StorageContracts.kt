@@ -22,6 +22,9 @@ interface SettingsRepository {
     suspend fun setSeekInterval(interval: SeekInterval)
     suspend fun setDoubleTapSeekEnabled(enabled: Boolean)
     suspend fun setExperimentalPlaybackProviderEnabled(providerId: String, enabled: Boolean)
+    suspend fun setWebsiteBookmark(siteId: String, bookmarked: Boolean)
+    suspend fun addUserWebsite(url: String)
+    suspend fun removeUserWebsite(url: String)
 }
 
 interface StorageDirectoryRepository {

@@ -58,7 +58,7 @@ class SearchViewModel @Inject constructor(
 ) : ViewModel() {
 
     private val _state = MutableStateFlow(
-        SearchUiState(selectedGenres = setOfNotNull(savedStateHandle.get<String>(TeAmoDestinations.ARG_GENRE))),
+        SearchUiState(),
     )
     val state: StateFlow<SearchUiState> = _state.asStateFlow()
 

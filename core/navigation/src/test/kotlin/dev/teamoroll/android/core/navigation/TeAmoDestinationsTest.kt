@@ -9,8 +9,22 @@ class TeAmoDestinationsTest {
 
     @Test
     fun fiveBottomDestinationsInOrder() {
-        assertEquals(listOf("home", "search", "downloads", "library", "settings"), TeAmoDestinations.bottomDestinations)
+        assertEquals(listOf("home", "discover", "library", "downloads", "more"), TeAmoDestinations.bottomDestinations)
         assertEquals(5, TeAmoDestinations.bottomDestinations.size)
+    }
+
+    @Test
+    fun moreMenuDestinationsAreStable() {
+        assertEquals("more/modules", TeAmoDestinations.MODULES)
+        assertEquals("more/source-repositories", TeAmoDestinations.SOURCE_REPOSITORIES)
+        assertEquals("more/browser", TeAmoDestinations.BROWSER)
+        assertEquals("more/dns-privacy", TeAmoDestinations.DNS_PRIVACY)
+        assertEquals("more/permissions", TeAmoDestinations.PERMISSIONS)
+        assertEquals("more/data-storage", TeAmoDestinations.DATA_STORAGE)
+        assertEquals("settings/logs", TeAmoDestinations.DIAGNOSTICS)
+        assertEquals("more/about", TeAmoDestinations.ABOUT)
+        assertEquals("settings/licenses", TeAmoDestinations.LICENSES)
+        assertEquals(10, TeAmoDestinations.moreMenuDestinations.size)
     }
 
     @Test
@@ -21,11 +35,27 @@ class TeAmoDestinationsTest {
     }
 
     @Test
-    fun searchRouteEncodesGenre() {
-        assertEquals("search", TeAmoDestinations.search())
-        assertEquals("search", TeAmoDestinations.search(null))
-        assertEquals("search?genre=Sci-Fi", TeAmoDestinations.search("Sci-Fi"))
-        assertEquals("search?genre=Slice%20of%20Life", TeAmoDestinations.search("Slice of Life"))
+    fun discoverSearchRouteEncodesQuery() {
+        assertEquals("discover", TeAmoDestinations.discover())
+        assertEquals("discover", TeAmoDestinations.discoverSearch())
+        assertEquals("discover", TeAmoDestinations.discoverSearch(null))
+        assertEquals("discover/search?query=Sci-Fi", TeAmoDestinations.discoverSearch("Sci-Fi"))
+        assertEquals("discover/search?query=Slice%20of%20Life", TeAmoDestinations.discoverSearch("Slice of Life"))
+    }
+
+    @Test
+    fun discoverCategoryRouteEncodesCategory() {
+        assertEquals("discover/category/Anime", TeAmoDestinations.discoverCategory("Anime"))
+        assertEquals("discover/category/Manga", TeAmoDestinations.discoverCategory("Manga"))
+    }
+
+    @Test
+    fun webBrowserRouteEncodesUrl() {
+        assertEquals("web/browser", TeAmoDestinations.webBrowser())
+        val route = TeAmoDestinations.webBrowser("https://example.com")
+        assertTrue(route.startsWith("web/browser?url="))
+        assertTrue(route.contains("https%3A%2F%2Fexample.com"))
+        assertFalse(route.contains(" "))
     }
 
     @Test

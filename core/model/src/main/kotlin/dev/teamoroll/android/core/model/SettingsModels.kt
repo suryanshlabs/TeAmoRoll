@@ -48,6 +48,10 @@ data class UserSettings(
     val doubleTapSeekEnabled: Boolean = true,
     /** Experimental playback sources the user has explicitly enabled. Empty by default. */
     val enabledExperimentalPlaybackProviders: Set<String> = emptySet(),
+    /** IDs of bookmarked websites. */
+    val websiteBookmarks: Set<String> = emptySet(),
+    /** User-added website URLs. */
+    val userWebsites: List<String> = emptyList(),
 ) {
     /** Seek step in milliseconds. */
     val seekIntervalMs: Long
