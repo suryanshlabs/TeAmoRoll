@@ -3,10 +3,6 @@ plugins {
     id("org.jetbrains.kotlin.android")
 }
 
-base {
-    archivesName.set("teamo-core-extension-1.0.0")
-}
-
 android {
     namespace = "dev.teamoroll.extension.core"
     compileSdk = 35
@@ -43,6 +39,10 @@ kotlin {
     compilerOptions {
         jvmTarget.set(org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_17)
     }
+}
+
+base {
+    archivesName.set("teamo-core-extension-2.2.0")
 }
 
 dependencies {
