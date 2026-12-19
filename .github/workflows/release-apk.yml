@@ -81,7 +81,11 @@ jobs:
           APKSIGNER="$(find "$ANDROID_HOME/build-tools" -name apksigner -type f | sort | tail -1)"
           EXT_SHA=$(sha256sum "$EXT_APK" | cut -d' ' -f1)
           EXT_SIZE=$(stat -c %s "$EXT_APK")
-          EXT_SIGNER=$("$APKSIGNER" verify --print-certs "$EXT_APK" | sed -n 's/^Signer #1 certificate SHA-256 digest: //p' | head -1 | tr 'A-F' 'a-f')
+          echo "APKSIGNER=$APKSIGNER"
+          echo "--- raw apksigner output ---"
+          "$APKSIGNER" verify --print-certs "$EXT_APK" 2>&1 || true
+          echo "--- end raw output ---"
+          EXT_SIGNER=$("$APKSIGNER" verify --print-certs "$EXT_APK" 2>&1 | sed -n 's/^[[:space:]]*Signer #1 certificate SHA-256 digest:[[:space:]]*//Ip' | head -1 | tr -d '[:space:]' | tr 'A-F' 'a-f')
           if [ -z "$EXT_SHA" ] || [ -z "$EXT_SIZE" ] || [ -z "$EXT_SIGNER" ]; then
             echo "::error::Could not compute extension checksum, size or signer hash."
             exit 1
