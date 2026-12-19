@@ -32,8 +32,8 @@ android {
     namespace = "dev.teamoroll.android"
     defaultConfig {
         applicationId = "dev.teamoroll.android"
-        versionCode = 7
-        versionName = "2.0.0"
+        versionCode = 8
+        versionName = "2.1.0"
         vectorDrawables { useSupportLibrary = true }
     }
     signingConfigs {
@@ -48,8 +48,12 @@ android {
     }
     buildTypes {
         release {
-            if (releaseSigningReady) {
-                signingConfig = signingConfigs.getByName("release")
+            // Always installable: use the release keystore from CI secrets when
+            // present, otherwise sign with the debug key. Never ship unsigned.
+            signingConfig = if (releaseSigningReady) {
+                signingConfigs.getByName("release")
+            } else {
+                signingConfigs.getByName("debug")
             }
             isMinifyEnabled = true
             isShrinkResources = true

@@ -247,6 +247,33 @@ interface PreferenceDao {
 }
 
 @Dao
+interface BrowserDao {
+    @Query("SELECT * FROM browser_bookmarks ORDER BY createdAt DESC")
+    fun observeBookmarks(): Flow<List<BrowserBookmarkEntity>>
+
+    @Query("SELECT * FROM browser_history ORDER BY visitedAt DESC LIMIT :limit")
+    fun observeHistory(limit: Int): Flow<List<BrowserHistoryEntity>>
+
+    @Query("SELECT * FROM browser_bookmarks WHERE url = :url")
+    suspend fun findBookmark(url: String): BrowserBookmarkEntity?
+
+    @Upsert
+    suspend fun upsertBookmark(bookmark: BrowserBookmarkEntity)
+
+    @Query("DELETE FROM browser_bookmarks WHERE url = :url")
+    suspend fun deleteBookmark(url: String)
+
+    @Insert
+    suspend fun insertHistory(entry: BrowserHistoryEntity)
+
+    @Query("DELETE FROM browser_history WHERE url = :url")
+    suspend fun deleteHistoryUrl(url: String)
+
+    @Query("DELETE FROM browser_history")
+    suspend fun clearHistory()
+}
+
+@Dao
 interface GitHubAnimeDao {
     @Query("SELECT * FROM github_anime_meta WHERE `key` = :key LIMIT 1")
     suspend fun getMeta(key: String): GitHubAnimeMetaEntity?

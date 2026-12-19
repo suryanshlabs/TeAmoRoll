@@ -7,5 +7,6 @@ dependencies {
     implementation(project(":domain:storage"))
     implementation(project(":core:diagnostics"))
     implementation(project(":core:network"))
+    implementation(libs.okhttp)
     implementation(libs.androidx.lifecycle.runtime.compose)
 }

@@ -6,6 +6,21 @@ import androidx.room.Index
 import androidx.room.PrimaryKey
 import dev.teamoroll.android.core.model.ExternalLink
 
+@Entity(tableName = "browser_bookmarks")
+data class BrowserBookmarkEntity(
+    @PrimaryKey val url: String,
+    val title: String,
+    val createdAt: Long,
+)
+
+@Entity(tableName = "browser_history", indices = [Index("visitedAt")])
+data class BrowserHistoryEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0L,
+    val url: String,
+    val title: String,
+    val visitedAt: Long,
+)
+
 @Entity(
     tableName = "anime",
     indices = [

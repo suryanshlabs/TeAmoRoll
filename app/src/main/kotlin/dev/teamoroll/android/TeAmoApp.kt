@@ -7,11 +7,17 @@ import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.outlined.Download
 import androidx.compose.material.icons.outlined.Home
 import androidx.compose.material.icons.outlined.Lan
+import androidx.compose.material.icons.outlined.LibraryBooks
 import androidx.compose.material.icons.outlined.Menu
-import androidx.compose.material.icons.outlined.VideoLibrary
+import androidx.compose.material.icons.outlined.MenuBook
 import androidx.compose.material.icons.outlined.Search
+import androidx.compose.material.icons.outlined.VideoLibrary
+import androidx.compose.material.icons.outlined.Warning
+import androidx.compose.material.icons.outlined.Web
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.Scaffold
@@ -44,6 +50,12 @@ import dev.teamoroll.android.feature.settings.LibrariesRoute
 import dev.teamoroll.android.feature.settings.ManageSourcesRoute
 import dev.teamoroll.android.feature.settings.OpenSourceLicensesRoute
 import dev.teamoroll.android.feature.settings.SettingsRoute
+import dev.teamoroll.android.feature.more.ModulesRoute
+import dev.teamoroll.android.feature.more.SourceRepositoriesRoute
+import dev.teamoroll.android.feature.more.DnsPrivacyRoute
+import dev.teamoroll.android.feature.more.PermissionsRoute
+import dev.teamoroll.android.feature.more.DataStorageRoute
+import dev.teamoroll.android.feature.more.AboutRoute
 import dev.teamoroll.android.feature.web.WebBrowserRoute
 import dev.teamoroll.android.feature.web.WebDirectoryRoute
 import androidx.compose.ui.unit.dp
@@ -56,9 +68,13 @@ private data class BottomItem(
 
 private val BOTTOM_ITEMS = listOf(
     BottomItem(TeAmoDestinations.HOME, "Home", Icons.Outlined.Home),
-    BottomItem(TeAmoDestinations.DISCOVER, "Discover", Icons.Outlined.Search),
-    BottomItem(TeAmoDestinations.LIBRARY, "Library", Icons.Outlined.VideoLibrary),
-    BottomItem(TeAmoDestinations.DOWNLOADS, "Downloads", Icons.Outlined.Download),
+    BottomItem(TeAmoDestinations.categoryRoute(TeAmoDestinations.CATEGORY_ANIME_WEB), "Web", Icons.Outlined.Web),
+    BottomItem(TeAmoDestinations.categoryRoute(TeAmoDestinations.CATEGORY_ANIME_SCRAPER), "Scraper", Icons.Outlined.Search),
+    BottomItem(TeAmoDestinations.categoryRoute(TeAmoDestinations.CATEGORY_ANIME_API), "API", Icons.Outlined.Lan),
+    BottomItem(TeAmoDestinations.categoryRoute(TeAmoDestinations.CATEGORY_MANGA), "Manga", Icons.Outlined.MenuBook),
+    BottomItem(TeAmoDestinations.categoryRoute(TeAmoDestinations.CATEGORY_MANHWA), "Manhwa", Icons.Outlined.MenuBook),
+    BottomItem(TeAmoDestinations.categoryRoute(TeAmoDestinations.CATEGORY_MANHWA_18), "Manhwa 18+", Icons.Outlined.Warning),
+    BottomItem(TeAmoDestinations.categoryRoute(TeAmoDestinations.CATEGORY_LIGHT_NOVEL), "Light Novel", Icons.Outlined.LibraryBooks),
     BottomItem(TeAmoDestinations.MORE, "More", Icons.Outlined.Menu),
 )
 
@@ -79,17 +95,19 @@ fun TeAmoApp() {
         bottomBar = {
             if (isTopLevel) {
                 NavigationBar(containerColor = MaterialTheme.colorScheme.surfaceContainer) {
-                    BOTTOM_ITEMS.forEach { item ->
-                        NavigationBarItem(
-                            selected = selectedTopRoute == item.route,
-                            onClick = {
-                                if (selectedTopRoute != item.route) {
-                                    navController.navigateTopLevel(item.route)
-                                }
-                            },
-                            icon = { Icon(item.icon, contentDescription = item.label) },
-                            label = { Text(item.label, maxLines = 1) },
-                        )
+                    LazyRow {
+                        items(BOTTOM_ITEMS) { item ->
+                            NavigationBarItem(
+                                selected = selectedTopRoute == item.route,
+                                onClick = {
+                                    if (selectedTopRoute != item.route) {
+                                        navController.navigateTopLevel(item.route)
+                                    }
+                                },
+                                icon = { Icon(item.icon, contentDescription = item.label) },
+                                label = { Text(item.label, maxLines = 1) },
+                            )
+                        }
                     }
                 }
             }
@@ -206,59 +224,31 @@ fun TeAmoApp() {
                 OpenSourceLicensesRoute(onBack = { navController.popBackStack() })
             }
             composable(TeAmoDestinations.MODULES) {
-                Text(
-                    "Modules — coming soon",
-                    style = MaterialTheme.typography.bodyLarge,
-                    color = MaterialTheme.colorScheme.onBackground,
-                    modifier = Modifier.padding(16.dp),
-                )
+                ModulesRoute(onBack = { navController.popBackStack() })
             }
             composable(TeAmoDestinations.SOURCE_REPOSITORIES) {
-                Text(
-                    "Source repositories — coming soon",
-                    style = MaterialTheme.typography.bodyLarge,
-                    color = MaterialTheme.colorScheme.onBackground,
-                    modifier = Modifier.padding(16.dp),
-                )
+                SourceRepositoriesRoute(onBack = { navController.popBackStack() })
             }
             composable(TeAmoDestinations.BROWSER) {
-                Text(
-                    "Browser — coming soon",
-                    style = MaterialTheme.typography.bodyLarge,
-                    color = MaterialTheme.colorScheme.onBackground,
-                    modifier = Modifier.padding(16.dp),
+                WebBrowserRoute(
+                    onBack = { navController.popBackStack() },
+                    initialUrl = null,
+                    onOpenPlayer = { url, title -> navController.navigate(TeAmoDestinations.localPlayer(url, title)) },
                 )
             }
             composable(TeAmoDestinations.DNS_PRIVACY) {
-                Text(
-                    "DNS & privacy — coming soon",
-                    style = MaterialTheme.typography.bodyLarge,
-                    color = MaterialTheme.colorScheme.onBackground,
-                    modifier = Modifier.padding(16.dp),
-                )
+                DnsPrivacyRoute(onBack = { navController.popBackStack() })
             }
             composable(TeAmoDestinations.PERMISSIONS) {
-                Text(
-                    "Permissions — coming soon",
-                    style = MaterialTheme.typography.bodyLarge,
-                    color = MaterialTheme.colorScheme.onBackground,
-                    modifier = Modifier.padding(16.dp),
-                )
+                PermissionsRoute(onBack = { navController.popBackStack() })
             }
             composable(TeAmoDestinations.DATA_STORAGE) {
-                Text(
-                    "Data & storage — coming soon",
-                    style = MaterialTheme.typography.bodyLarge,
-                    color = MaterialTheme.colorScheme.onBackground,
-                    modifier = Modifier.padding(16.dp),
-                )
+                DataStorageRoute(onBack = { navController.popBackStack() })
             }
             composable(TeAmoDestinations.ABOUT) {
-                Text(
-                    "About — coming soon",
-                    style = MaterialTheme.typography.bodyLarge,
-                    color = MaterialTheme.colorScheme.onBackground,
-                    modifier = Modifier.padding(16.dp),
+                AboutRoute(
+                    onBack = { navController.popBackStack() },
+                    onOpenLicenses = { navController.navigate(TeAmoDestinations.LICENSES) },
                 )
             }
             composable(
@@ -313,6 +303,7 @@ fun TeAmoApp() {
                 WebBrowserRoute(
                     onBack = { navController.popBackStack() },
                     initialUrl = entry.arguments?.getString(TeAmoDestinations.ARG_URL),
+                    onOpenPlayer = { url, title -> navController.navigate(TeAmoDestinations.localPlayer(url, title)) },
                 )
             }
         }
@@ -328,4 +319,3 @@ private fun NavHostController.navigateTopLevel(route: String) {
         restoreState = true
     }
 }
-

@@ -36,6 +36,7 @@ import androidx.compose.material.icons.outlined.Bedtime
 import androidx.compose.material.icons.outlined.ClosedCaption
 import androidx.compose.material.icons.outlined.FileDownload
 import androidx.compose.material.icons.outlined.Hd
+import androidx.compose.material.icons.outlined.Link
 import androidx.compose.material.icons.outlined.OpenInNew
 import androidx.compose.material.icons.outlined.Pause
 import androidx.compose.material.icons.outlined.PlaylistPlay
@@ -154,6 +155,7 @@ fun PlayerRoute(
         onConfirmDownload = viewModel::confirmDownload,
         onRetry = viewModel::retry,
         onDismissMessage = viewModel::dismissMessage,
+        onCopyStreamUrl = viewModel::copyStreamUrl,
         onOpenExternal = { url ->
             val valid = ExternalLinkValidator.normalizeHttps(url) ?: return@PlayerScreen
             try {
@@ -192,6 +194,7 @@ fun PlayerScreen(
     onConfirmDownload: (PlaybackSource) -> Unit,
     onRetry: () -> Unit,
     onDismissMessage: () -> Unit,
+    onCopyStreamUrl: () -> Unit,
     onOpenExternal: (String) -> Unit,
     engine: dev.teamoroll.android.core.media.PlaybackEngine? = null,
 ) {
@@ -369,6 +372,7 @@ fun PlayerScreen(
                         state = state,
                         fullscreen = fullscreen,
                         onBack = onBack,
+                        onCopyStreamUrl = onCopyStreamUrl,
                         modifier = Modifier.align(Alignment.TopCenter),
                     )
 
@@ -680,6 +684,7 @@ private fun PlayerTopBar(
     state: PlayerUiState,
     fullscreen: Boolean,
     onBack: () -> Unit,
+    onCopyStreamUrl: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     Row(
@@ -711,6 +716,9 @@ private fun PlayerTopBar(
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
+        }
+        IconButton(onClick = onCopyStreamUrl) {
+            Icon(Icons.Outlined.Link, contentDescription = "Copy stream URL", tint = Color.White)
         }
         if (!fullscreen) {
             IconButton(onClick = onBack) {

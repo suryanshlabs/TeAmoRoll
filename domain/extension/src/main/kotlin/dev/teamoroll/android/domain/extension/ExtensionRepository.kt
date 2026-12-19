@@ -8,4 +8,6 @@ data class ExtensionRepository(
     val id: String,
     val url: String,
     val signingKeyHashes: Set<String>,
+    val name: String = "",
+    val lastUpdated: Long = 0L,
 )
