@@ -10,6 +10,8 @@ on:
   push:
     branches:
       - main
+    tags:
+      - 'v*'
 
 concurrency:
   group: release-apk-${{ github.ref }}
@@ -108,7 +110,7 @@ jobs:
               entry["sha256"] = os.environ["EXT_SHA"].lower()
               entry["size"] = int(os.environ["EXT_SIZE"])
           with open(path, "w", encoding="utf-8") as handle:
-              json.dump(data, handle, indent=2)
+              json.dump(data, handle, indent=2, ensure_ascii=False)
               handle.write("\n")
           print("repo.json sha256=" + data["extensionList"][0]["sha256"] + " size=" + str(data["extensionList"][0]["size"]) + " signer=" + data["signingKeyHashes"][0])
           PY
@@ -124,9 +126,19 @@ jobs:
           set -euo pipefail
           VERSION_NAME=$(sed -n 's/.*versionName = "\([^"]*\)".*/\1/p' app/build.gradle.kts)
           EXT_VERSION=$(sed -n 's/.*versionName = "lib-\([^"]*\)".*/\1/p' extensions/core/build.gradle.kts)
+<<<<<<< HEAD
           APKSIGNER="$(find "$ANDROID_HOME/build-tools" -name apksigner -type f | sort | tail -1)"
           DEBUG_APK=app/build/outputs/apk/debug/app-debug.apk
           RELEASE_APK=app/build/outputs/apk/release/app-release.apk
+=======
+          DEBUG_APK=app/build/outputs/apk/debug/app-debug.apk
+          RELEASE_APK=app/build/outputs/apk/release/app-release.apk
+          RELEASE_NAME=TeAmoRoll-${VERSION_NAME}-release.apk
+          if [ ! -s "$RELEASE_APK" ]; then
+            RELEASE_APK=app/build/outputs/apk/release/app-release-unsigned.apk
+            RELEASE_NAME=TeAmoRoll-${VERSION_NAME}-release-unsigned.apk
+          fi
+>>>>>>> origin/main
           EXT_APK=extensions/core/build/outputs/apk/release/teamo-core-extension-${EXT_VERSION}-release.apk
           for APK in "$DEBUG_APK" "$RELEASE_APK" "$EXT_APK"; do
             if [ ! -s "$APK" ]; then
@@ -135,6 +147,7 @@ jobs:
             fi
             echo "APK ready: $APK ($(stat -c %s "$APK") bytes)"
           done
+<<<<<<< HEAD
           echo "--- app release signature ---"
           "$APKSIGNER" verify --print-certs "$RELEASE_APK"
           echo "--- extension signature ---"
@@ -144,6 +157,11 @@ jobs:
           cp "$RELEASE_APK" release-assets/TeAmoRoll-latest.apk
           cp "$DEBUG_APK" "release-assets/TeAmoRoll-${VERSION_NAME}-debug.apk"
           cp "$EXT_APK" release-assets/teamo-core-extension.apk
+=======
+          mkdir -p release-assets
+          cp "$DEBUG_APK" "release-assets/TeAmoRoll-${VERSION_NAME}-debug.apk"
+          cp "$RELEASE_APK" "release-assets/$RELEASE_NAME"
+>>>>>>> origin/main
           cp "$EXT_APK" "release-assets/teamo-core-extension-${EXT_VERSION}.apk"
           cp extensions/repo.json release-assets/repo.json
           (cd release-assets && sha256sum *.apk repo.json > SHA256SUMS.txt)
@@ -160,6 +178,8 @@ jobs:
           VERSION_NAME=$(sed -n 's/.*versionName = "\([^"]*\)".*/\1/p' app/build.gradle.kts)
           if [ "$GITHUB_EVENT_NAME" = "workflow_dispatch" ] && [ -n "${{ inputs.tag }}" ]; then
             TAG="${{ inputs.tag }}"
+          elif [ "$GITHUB_EVENT_NAME" = "push" ] && [ "${GITHUB_REF_NAME#v}" != "$GITHUB_REF_NAME" ]; then
+            TAG="${GITHUB_REF_NAME}"
           else
             TAG="v${VERSION_NAME}"
           fi
@@ -168,11 +188,6 @@ jobs:
           if [ ! -f "$NOTES_FILE" ]; then
             NOTES_FILE=".github/release-notes-v2.1.0.md"
           fi
-          {
-            cat "$NOTES_FILE"
-            echo ""
-            echo "**Signing:** ${SIGNING_NOTE}"
-          } > "$RUNNER_TEMP/release-notes.md"
           if ! git rev-parse -q --verify "refs/tags/$TAG" >/dev/null; then
             git tag "$TAG"
             git push origin "refs/tags/$TAG"
@@ -180,6 +195,11 @@ jobs:
           if gh release view "$TAG" > /dev/null 2>&1; then
             gh release upload "$TAG" --clobber release-assets/*
           else
+            {
+              cat "$NOTES_FILE"
+              echo ""
+              echo "**Signing:** ${SIGNING_NOTE}"
+            } > "$RUNNER_TEMP/release-notes.md"
             gh release create "$TAG" --title "$TITLE" --notes-file "$RUNNER_TEMP/release-notes.md"
             gh release upload "$TAG" --clobber release-assets/*
           fi
