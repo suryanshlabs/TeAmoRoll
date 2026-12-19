@@ -28,6 +28,8 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 45
     env:
+      ANDROID_HOME: /usr/local/lib/android/sdk
+      ANDROID_SDK_ROOT: /usr/local/lib/android/sdk
       TEAMO_KEYSTORE_BASE64: ${{ secrets.TEAMO_KEYSTORE_BASE64 }}
       TEAMO_KEYSTORE_PASSWORD: ${{ secrets.TEAMO_KEYSTORE_PASSWORD }}
       TEAMO_KEY_ALIAS: ${{ secrets.TEAMO_KEY_ALIAS }}
@@ -41,21 +43,6 @@ jobs:
         with:
           distribution: temurin
           java-version: "17"
-
-      - name: Install Android platform and build tools
-        env:
-          ANDROID_HOME: /usr/local/lib/android/sdk
-          ANDROID_SDK_ROOT: /usr/local/lib/android/sdk
-        run: |
-          set -euo pipefail
-          SDKMANAGER="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
-          if [ ! -x "$SDKMANAGER" ]; then
-            SDKMANAGER="$(command -v sdkmanager)"
-          fi
-          yes | "$SDKMANAGER" --licenses > /dev/null || true
-          "$SDKMANAGER" "platforms;android-35" "build-tools;34.0.0"
-          echo "ANDROID_HOME=$ANDROID_HOME" >> "$GITHUB_ENV"
-          echo "ANDROID_SDK_ROOT=$ANDROID_SDK_ROOT" >> "$GITHUB_ENV"
 
       - name: Set up Gradle 8.9
         uses: gradle/actions/setup-gradle@v4
@@ -77,15 +64,15 @@ jobs:
           fi
 
       - name: Run unit tests
-        run: gradle --no-daemon test
+        run: ./gradlew --no-daemon test
 
       - name: Build TeAmo Core extension APK
-        run: gradle --no-daemon :extensions:core:assembleRelease
+        run: ./gradlew --no-daemon :extensions:core:assembleRelease
 
       - name: Inject extension SHA-256, size and signing key into repo.json
         run: |
           set -euo pipefail
-          EXT_VERSION=$(sed -n 's/.*versionName = "lib-\([^"]*\)".*/\1/p' extensions/core/build.gradle.kts)
+          EXT_VERSION=$(sed -n 's/.*versionName = "lib-\([^\"]*\)".*/\1/p' extensions/core/build.gradle.kts)
           EXT_APK=extensions/core/build/outputs/apk/release/teamo-core-extension-${EXT_VERSION}-release.apk
           if [ ! -s "$EXT_APK" ]; then
             echo "::error::Extension APK missing or empty: $EXT_APK"
@@ -118,19 +105,15 @@ jobs:
 
       - name: Build app APKs (repo.json with checksum is bundled as the seeded store)
         run: |
-          gradle --no-daemon :app:assembleDebug
-          gradle --no-daemon :app:assembleRelease
+          ./gradlew --no-daemon :app:assembleDebug
+          ./gradlew --no-daemon :app:assembleRelease
 
       - name: Prepare release assets
         run: |
           set -euo pipefail
-          VERSION_NAME=$(sed -n 's/.*versionName = "\([^"]*\)".*/\1/p' app/build.gradle.kts)
-          EXT_VERSION=$(sed -n 's/.*versionName = "lib-\([^"]*\)".*/\1/p' extensions/core/build.gradle.kts)
-<<<<<<< HEAD
           APKSIGNER="$(find "$ANDROID_HOME/build-tools" -name apksigner -type f | sort | tail -1)"
-          DEBUG_APK=app/build/outputs/apk/debug/app-debug.apk
-          RELEASE_APK=app/build/outputs/apk/release/app-release.apk
-=======
+          VERSION_NAME=$(sed -n 's/.*versionName = "\([^"]*\)".*/\1/p' app/build.gradle.kts)
+          EXT_VERSION=$(sed -n 's/.*versionName = "lib-\([^\"]*\)".*/\1/p' extensions/core/build.gradle.kts)
           DEBUG_APK=app/build/outputs/apk/debug/app-debug.apk
           RELEASE_APK=app/build/outputs/apk/release/app-release.apk
           RELEASE_NAME=TeAmoRoll-${VERSION_NAME}-release.apk
@@ -138,7 +121,6 @@ jobs:
             RELEASE_APK=app/build/outputs/apk/release/app-release-unsigned.apk
             RELEASE_NAME=TeAmoRoll-${VERSION_NAME}-release-unsigned.apk
           fi
->>>>>>> origin/main
           EXT_APK=extensions/core/build/outputs/apk/release/teamo-core-extension-${EXT_VERSION}-release.apk
           for APK in "$DEBUG_APK" "$RELEASE_APK" "$EXT_APK"; do
             if [ ! -s "$APK" ]; then
@@ -147,21 +129,14 @@ jobs:
             fi
             echo "APK ready: $APK ($(stat -c %s "$APK") bytes)"
           done
-<<<<<<< HEAD
           echo "--- app release signature ---"
           "$APKSIGNER" verify --print-certs "$RELEASE_APK"
           echo "--- extension signature ---"
           "$APKSIGNER" verify --print-certs "$EXT_APK"
           mkdir -p release-assets
-          cp "$RELEASE_APK" "release-assets/TeAmoRoll-${VERSION_NAME}.apk"
-          cp "$RELEASE_APK" release-assets/TeAmoRoll-latest.apk
-          cp "$DEBUG_APK" "release-assets/TeAmoRoll-${VERSION_NAME}-debug.apk"
-          cp "$EXT_APK" release-assets/teamo-core-extension.apk
-=======
-          mkdir -p release-assets
           cp "$DEBUG_APK" "release-assets/TeAmoRoll-${VERSION_NAME}-debug.apk"
           cp "$RELEASE_APK" "release-assets/$RELEASE_NAME"
->>>>>>> origin/main
+          cp "$RELEASE_APK" "release-assets/TeAmoRoll-latest.apk"
           cp "$EXT_APK" "release-assets/teamo-core-extension-${EXT_VERSION}.apk"
           cp extensions/repo.json release-assets/repo.json
           (cd release-assets && sha256sum *.apk repo.json > SHA256SUMS.txt)
@@ -183,7 +158,7 @@ jobs:
           else
             TAG="v${VERSION_NAME}"
           fi
-          TITLE="TeAmoRoll ${TAG}"
+          TITLE="TeAmoRoll ${TAG} — Extension Runtime"
           NOTES_FILE=".github/release-notes-${TAG}.md"
           if [ ! -f "$NOTES_FILE" ]; then
             NOTES_FILE=".github/release-notes-v2.1.0.md"
