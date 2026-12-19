@@ -15,8 +15,8 @@ android {
         applicationId = "dev.teamoroll.extension.core"
         minSdk = 26
         targetSdk = 35
-        versionCode = 1
-        versionName = "lib-1.0.0"
+        versionCode = 2
+        versionName = "lib-2.2.0"
     }
 
     buildTypes {
