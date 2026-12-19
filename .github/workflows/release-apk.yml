@@ -116,13 +116,13 @@ jobs:
           EXT_VERSION=$(sed -n 's/.*versionName = "lib-\([^\"]*\)".*/\1/p' extensions/core/build.gradle.kts)
           DEBUG_APK=app/build/outputs/apk/debug/app-debug.apk
           RELEASE_APK=app/build/outputs/apk/release/app-release.apk
-          RELEASE_NAME=TeAmoRoll-${VERSION_NAME}-release.apk
+          RELEASE_NAME=TeAmoRoll-${VERSION_NAME}.apk
           if [ ! -s "$RELEASE_APK" ]; then
             RELEASE_APK=app/build/outputs/apk/release/app-release-unsigned.apk
-            RELEASE_NAME=TeAmoRoll-${VERSION_NAME}-release-unsigned.apk
+            RELEASE_NAME=TeAmoRoll-${VERSION_NAME}-unsigned.apk
           fi
           EXT_APK=extensions/core/build/outputs/apk/release/teamo-core-extension-${EXT_VERSION}-release.apk
-          for APK in "$DEBUG_APK" "$RELEASE_APK" "$EXT_APK"; do
+          for APK in "$RELEASE_APK" "$EXT_APK"; do
             if [ ! -s "$APK" ]; then
               echo "::error::APK missing or empty: $APK"
               exit 1
@@ -134,10 +134,8 @@ jobs:
           echo "--- extension signature ---"
           "$APKSIGNER" verify --print-certs "$EXT_APK"
           mkdir -p release-assets
-          cp "$DEBUG_APK" "release-assets/TeAmoRoll-${VERSION_NAME}-debug.apk"
           cp "$RELEASE_APK" "release-assets/$RELEASE_NAME"
-          cp "$RELEASE_APK" "release-assets/TeAmoRoll-latest.apk"
-          cp "$EXT_APK" "release-assets/teamo-core-extension-${EXT_VERSION}.apk"
+          cp "$EXT_APK" "release-assets/teamo-core-extension.apk"
           cp extensions/repo.json release-assets/repo.json
           (cd release-assets && sha256sum *.apk repo.json > SHA256SUMS.txt)
           cat release-assets/SHA256SUMS.txt
@@ -163,7 +161,7 @@ jobs:
           if [ ! -f "$NOTES_FILE" ]; then
             NOTES_FILE=".github/release-notes-v2.1.0.md"
           fi
-          if ! git rev-parse -q --verify "refs/tags/$TAG" >/dev/null; then
+          if ! git ls-remote --tags origin "$TAG" | grep -q "refs/tags/$TAG"; then
             git tag "$TAG"
             git push origin "refs/tags/$TAG"
           fi
