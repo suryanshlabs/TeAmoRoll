@@ -10,12 +10,16 @@ class SmokeTest {
     fun coldStartSmokeTest() {
         // Verify bottom navigations are in expected order (cold start)
         val destinations = TeAmoDestinations.bottomDestinations
-        assertEquals(5, destinations.size)
+        assertEquals(9, destinations.size)
         assertEquals(TeAmoDestinations.HOME, destinations[0])
-        assertEquals(TeAmoDestinations.DISCOVER, destinations[1])
-        assertEquals(TeAmoDestinations.LIBRARY, destinations[2])
-        assertEquals(TeAmoDestinations.DOWNLOADS, destinations[3])
-        assertEquals(TeAmoDestinations.MORE, destinations[4])
+        assertEquals(TeAmoDestinations.categoryRoute(TeAmoDestinations.CATEGORY_ANIME_WEB), destinations[1])
+        assertEquals(TeAmoDestinations.categoryRoute(TeAmoDestinations.CATEGORY_ANIME_SCRAPER), destinations[2])
+        assertEquals(TeAmoDestinations.categoryRoute(TeAmoDestinations.CATEGORY_ANIME_API), destinations[3])
+        assertEquals(TeAmoDestinations.categoryRoute(TeAmoDestinations.CATEGORY_MANGA), destinations[4])
+        assertEquals(TeAmoDestinations.categoryRoute(TeAmoDestinations.CATEGORY_MANHWA), destinations[5])
+        assertEquals(TeAmoDestinations.categoryRoute(TeAmoDestinations.CATEGORY_MANHWA_18), destinations[6])
+        assertEquals(TeAmoDestinations.categoryRoute(TeAmoDestinations.CATEGORY_LIGHT_NOVEL), destinations[7])
+        assertEquals(TeAmoDestinations.MORE, destinations[8])
     }
 
     @Test

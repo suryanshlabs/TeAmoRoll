@@ -29,8 +29,10 @@ import javax.inject.Singleton
         UserPreferenceEntity::class,
         GitHubAnimeEntryEntity::class,
         GitHubAnimeMetaEntity::class,
+        BrowserBookmarkEntity::class,
+        BrowserHistoryEntity::class,
     ],
-    version = 2,
+    version = 3,
     exportSchema = true,
 )
 @TypeConverters(Converters::class)
@@ -40,6 +42,7 @@ abstract class TeAmoDatabase : RoomDatabase() {
     abstract fun downloadDao(): DownloadDao
     abstract fun preferenceDao(): PreferenceDao
     abstract fun githubAnimeDao(): GitHubAnimeDao
+    abstract fun browserDao(): BrowserDao
 
     companion object {
         const val NAME = "teamoroll.db"
@@ -82,11 +85,31 @@ abstract class TeAmoDatabase : RoomDatabase() {
             }
         }
 
+        /** Version 3 adds browser bookmarks and history. Only new tables are created. */
+        val MIGRATION_2_3 = object : Migration(2, 3) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    "CREATE TABLE IF NOT EXISTS `browser_bookmarks` (" +
+                        "`url` TEXT NOT NULL, `title` TEXT NOT NULL, `createdAt` INTEGER NOT NULL, " +
+                        "PRIMARY KEY(`url`))",
+                )
+                db.execSQL(
+                    "CREATE TABLE IF NOT EXISTS `browser_history` (" +
+                        "`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `url` TEXT NOT NULL, " +
+                        "`title` TEXT NOT NULL, `visitedAt` INTEGER NOT NULL)",
+                )
+                db.execSQL(
+                    "CREATE INDEX IF NOT EXISTS `index_browser_history_visitedAt` " +
+                        "ON `browser_history` (`visitedAt`)",
+                )
+            }
+        }
+
         /**
          * Register every schema migration here. Never enable destructive
          * migration in release builds; add a Migration object for each change.
          */
-        val ALL_MIGRATIONS: Array<Migration> = arrayOf(MIGRATION_1_2)
+        val ALL_MIGRATIONS: Array<Migration> = arrayOf(MIGRATION_1_2, MIGRATION_2_3)
     }
 }
 
@@ -114,4 +137,7 @@ object DatabaseModule {
 
     @Provides
     fun provideGitHubAnimeDao(database: TeAmoDatabase): GitHubAnimeDao = database.githubAnimeDao()
+
+    @Provides
+    fun provideBrowserDao(database: TeAmoDatabase): BrowserDao = database.browserDao()
 }

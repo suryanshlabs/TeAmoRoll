@@ -1,5 +1,7 @@
 package dev.teamoroll.android.feature.player
 
+import android.content.ClipData
+import android.content.ClipboardManager
 import android.content.Context
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
@@ -697,6 +699,17 @@ class PlayerViewModel @Inject constructor(
 
     fun dismissMessage() {
         _state.update { it.copy(message = null) }
+    }
+
+    fun copyStreamUrl() {
+        val url = _state.value.currentSource?.url
+        if (url.isNullOrBlank()) {
+            _state.update { it.copy(message = "No stream URL is available for this source.") }
+            return
+        }
+        val clipboard = appContext.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
+        clipboard?.setPrimaryClip(ClipData.newPlainText("TeAmoRoll stream URL", url))
+        _state.update { it.copy(message = "Stream URL copied to the clipboard.") }
     }
 
     fun saveProgressNow() {

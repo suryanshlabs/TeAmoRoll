@@ -1,4 +1,4 @@
-name: Release v2.0.0
+name: Release
 
 on:
   workflow_dispatch:
@@ -10,8 +10,6 @@ on:
   push:
     branches:
       - main
-    tags:
-      - 'v*'
 
 concurrency:
   group: release-apk-${{ github.ref }}
@@ -27,6 +25,11 @@ jobs:
   build-and-upload:
     runs-on: ubuntu-latest
     timeout-minutes: 45
+    env:
+      TEAMO_KEYSTORE_BASE64: ${{ secrets.TEAMO_KEYSTORE_BASE64 }}
+      TEAMO_KEYSTORE_PASSWORD: ${{ secrets.TEAMO_KEYSTORE_PASSWORD }}
+      TEAMO_KEY_ALIAS: ${{ secrets.TEAMO_KEY_ALIAS }}
+      TEAMO_KEY_PASSWORD: ${{ secrets.TEAMO_KEY_PASSWORD }}
     steps:
       - name: Check out requested ref
         uses: actions/checkout@v4
@@ -57,27 +60,73 @@ jobs:
         with:
           gradle-version: "8.9"
 
+      - name: Scan repository for secrets
+        run: bash scripts/check-secrets.sh
+
+      - name: Prepare release keystore from secrets
+        run: |
+          set -euo pipefail
+          if [ -n "${TEAMO_KEYSTORE_BASE64:-}" ]; then
+            echo "$TEAMO_KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/teamoroll.keystore"
+            echo "TEAMO_KEYSTORE_FILE=$RUNNER_TEMP/teamoroll.keystore" >> "$GITHUB_ENV"
+            echo "Release signing: keystore from repository secrets."
+          else
+            echo "Release signing: secrets not set, APK is signed with the debug key."
+          fi
+
       - name: Run unit tests
         run: gradle --no-daemon test
 
-      - name: Build app and TeAmo Core extension APKs
+      - name: Build TeAmo Core extension APK
+        run: gradle --no-daemon :extensions:core:assembleRelease
+
+      - name: Inject extension SHA-256, size and signing key into repo.json
+        run: |
+          set -euo pipefail
+          EXT_VERSION=$(sed -n 's/.*versionName = "lib-\([^"]*\)".*/\1/p' extensions/core/build.gradle.kts)
+          EXT_APK=extensions/core/build/outputs/apk/release/teamo-core-extension-${EXT_VERSION}-release.apk
+          if [ ! -s "$EXT_APK" ]; then
+            echo "::error::Extension APK missing or empty: $EXT_APK"
+            exit 1
+          fi
+          APKSIGNER="$(find "$ANDROID_HOME/build-tools" -name apksigner -type f | sort | tail -1)"
+          EXT_SHA=$(sha256sum "$EXT_APK" | cut -d' ' -f1)
+          EXT_SIZE=$(stat -c %s "$EXT_APK")
+          EXT_SIGNER=$("$APKSIGNER" verify --print-certs "$EXT_APK" | sed -n 's/^Signer #1 certificate SHA-256 digest: //p' | head -1 | tr 'A-F' 'a-f')
+          if [ -z "$EXT_SHA" ] || [ -z "$EXT_SIZE" ] || [ -z "$EXT_SIGNER" ]; then
+            echo "::error::Could not compute extension checksum, size or signer hash."
+            exit 1
+          fi
+          export EXT_SHA EXT_SIZE EXT_SIGNER
+          python3 - <<'PY'
+          import json, os
+          path = "extensions/repo.json"
+          with open(path, encoding="utf-8") as handle:
+              data = json.load(handle)
+          data["signingKeyHashes"] = [os.environ["EXT_SIGNER"].lower()]
+          for entry in data["extensionList"]:
+              entry["sha256"] = os.environ["EXT_SHA"].lower()
+              entry["size"] = int(os.environ["EXT_SIZE"])
+          with open(path, "w", encoding="utf-8") as handle:
+              json.dump(data, handle, indent=2)
+              handle.write("\n")
+          print("repo.json sha256=" + data["extensionList"][0]["sha256"] + " size=" + str(data["extensionList"][0]["size"]) + " signer=" + data["signingKeyHashes"][0])
+          PY
+          cat extensions/repo.json
+
+      - name: Build app APKs (repo.json with checksum is bundled as the seeded store)
         run: |
           gradle --no-daemon :app:assembleDebug
           gradle --no-daemon :app:assembleRelease
-          gradle --no-daemon :extensions:core:assembleRelease
 
       - name: Prepare release assets
         run: |
           set -euo pipefail
           VERSION_NAME=$(sed -n 's/.*versionName = "\([^"]*\)".*/\1/p' app/build.gradle.kts)
           EXT_VERSION=$(sed -n 's/.*versionName = "lib-\([^"]*\)".*/\1/p' extensions/core/build.gradle.kts)
+          APKSIGNER="$(find "$ANDROID_HOME/build-tools" -name apksigner -type f | sort | tail -1)"
           DEBUG_APK=app/build/outputs/apk/debug/app-debug.apk
           RELEASE_APK=app/build/outputs/apk/release/app-release.apk
-          RELEASE_NAME=TeAmoRoll-${VERSION_NAME}-release.apk
-          if [ ! -s "$RELEASE_APK" ]; then
-            RELEASE_APK=app/build/outputs/apk/release/app-release-unsigned.apk
-            RELEASE_NAME=TeAmoRoll-${VERSION_NAME}-release-unsigned.apk
-          fi
           EXT_APK=extensions/core/build/outputs/apk/release/teamo-core-extension-${EXT_VERSION}-release.apk
           for APK in "$DEBUG_APK" "$RELEASE_APK" "$EXT_APK"; do
             if [ ! -s "$APK" ]; then
@@ -86,13 +135,24 @@ jobs:
             fi
             echo "APK ready: $APK ($(stat -c %s "$APK") bytes)"
           done
+          echo "--- app release signature ---"
+          "$APKSIGNER" verify --print-certs "$RELEASE_APK"
+          echo "--- extension signature ---"
+          "$APKSIGNER" verify --print-certs "$EXT_APK"
           mkdir -p release-assets
+          cp "$RELEASE_APK" "release-assets/TeAmoRoll-${VERSION_NAME}.apk"
+          cp "$RELEASE_APK" release-assets/TeAmoRoll-latest.apk
           cp "$DEBUG_APK" "release-assets/TeAmoRoll-${VERSION_NAME}-debug.apk"
-          cp "$RELEASE_APK" "release-assets/$RELEASE_NAME"
+          cp "$EXT_APK" release-assets/teamo-core-extension.apk
           cp "$EXT_APK" "release-assets/teamo-core-extension-${EXT_VERSION}.apk"
           cp extensions/repo.json release-assets/repo.json
           (cd release-assets && sha256sum *.apk repo.json > SHA256SUMS.txt)
           cat release-assets/SHA256SUMS.txt
+          if [ -n "${TEAMO_KEYSTORE_BASE64:-}" ]; then
+            echo "SIGNING_NOTE=TeAmoRoll-${VERSION_NAME}.apk is signed with the release keystore." >> "$GITHUB_ENV"
+          else
+            echo "SIGNING_NOTE=TeAmoRoll-${VERSION_NAME}.apk is signed with the debug key because release signing secrets are not set." >> "$GITHUB_ENV"
+          fi
 
       - name: Publish GitHub release with assets
         run: |
@@ -100,16 +160,19 @@ jobs:
           VERSION_NAME=$(sed -n 's/.*versionName = "\([^"]*\)".*/\1/p' app/build.gradle.kts)
           if [ "$GITHUB_EVENT_NAME" = "workflow_dispatch" ] && [ -n "${{ inputs.tag }}" ]; then
             TAG="${{ inputs.tag }}"
-          elif [ "$GITHUB_EVENT_NAME" = "push" ] && [ "${GITHUB_REF_NAME#v}" != "$GITHUB_REF_NAME" ]; then
-            TAG="${GITHUB_REF_NAME}"
           else
             TAG="v${VERSION_NAME}"
           fi
-          TITLE="TeAmoRoll ${TAG} — Extension Runtime"
-          NOTES_FILE=".github/release-notes-v2.0.0.md"
+          TITLE="TeAmoRoll ${TAG}"
+          NOTES_FILE=".github/release-notes-${TAG}.md"
           if [ ! -f "$NOTES_FILE" ]; then
-            NOTES_FILE=".github/release-notes.md"
+            NOTES_FILE=".github/release-notes-v2.1.0.md"
           fi
+          {
+            cat "$NOTES_FILE"
+            echo ""
+            echo "**Signing:** ${SIGNING_NOTE}"
+          } > "$RUNNER_TEMP/release-notes.md"
           if ! git rev-parse -q --verify "refs/tags/$TAG" >/dev/null; then
             git tag "$TAG"
             git push origin "refs/tags/$TAG"
@@ -117,6 +180,6 @@ jobs:
           if gh release view "$TAG" > /dev/null 2>&1; then
             gh release upload "$TAG" --clobber release-assets/*
           else
-            gh release create "$TAG" --title "$TITLE" --notes-file "$NOTES_FILE"
+            gh release create "$TAG" --title "$TITLE" --notes-file "$RUNNER_TEMP/release-notes.md"
             gh release upload "$TAG" --clobber release-assets/*
           fi

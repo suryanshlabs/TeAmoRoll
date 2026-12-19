@@ -46,6 +46,8 @@ class ExtensionDataCodec(private val gson: Gson = Gson()) {
                 id = repoId,
                 url = repoUrl,
                 signingKeyHashes = obj.stringSet("signingKeyHashes"),
+                name = obj.string("name")?.trim().orEmpty(),
+                lastUpdated = obj.long("lastUpdated") ?: 0L,
             )
         } else {
             null
@@ -67,6 +69,7 @@ class ExtensionDataCodec(private val gson: Gson = Gson()) {
                 badgeLabel = item.string("badgeLabel")?.trim().orEmpty(),
                 indexV2 = item.string("indexV2")?.trim().orEmpty(),
                 sha256 = item.string("sha256")?.trim().orEmpty(),
+                sizeBytes = item.long("size") ?: item.long("sizeBytes") ?: 0L,
                 repositoryId = repoId,
             )
         }
@@ -91,6 +94,7 @@ class ExtensionDataCodec(private val gson: Gson = Gson()) {
                 badgeLabel = item.string("badgeLabel")?.trim().orEmpty(),
                 indexV2 = item.string("indexV2")?.trim().orEmpty(),
                 sha256 = item.string("sha256")?.trim().orEmpty(),
+                sizeBytes = item.long("sizeBytes") ?: item.long("size") ?: 0L,
                 repositoryId = item.string("repositoryId")?.trim().orEmpty(),
             )
         }
@@ -168,6 +172,8 @@ class ExtensionDataCodec(private val gson: Gson = Gson()) {
                 id = id,
                 url = url,
                 signingKeyHashes = obj.stringSet("signingKeyHashes"),
+                name = obj.string("name")?.trim().orEmpty(),
+                lastUpdated = obj.long("lastUpdated") ?: 0L,
             )
         }
     }
@@ -185,6 +191,8 @@ class ExtensionDataCodec(private val gson: Gson = Gson()) {
                 id = id,
                 url = url,
                 signingKeyHashes = obj.stringSet("signingKeyHashes"),
+                name = obj.string("name")?.trim().orEmpty(),
+                lastUpdated = obj.long("lastUpdated") ?: 0L,
             ),
         )
     }

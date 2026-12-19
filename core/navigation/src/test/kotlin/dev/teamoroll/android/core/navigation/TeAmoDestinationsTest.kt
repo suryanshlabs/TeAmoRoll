@@ -8,9 +8,22 @@ import org.junit.Test
 class TeAmoDestinationsTest {
 
     @Test
-    fun fiveBottomDestinationsInOrder() {
-        assertEquals(listOf("home", "discover", "library", "downloads", "more"), TeAmoDestinations.bottomDestinations)
-        assertEquals(5, TeAmoDestinations.bottomDestinations.size)
+    fun bottomDestinationsInOrder() {
+        assertEquals(
+            listOf(
+                "home",
+                "discover/category/anime-web",
+                "discover/category/anime-scraper",
+                "discover/category/anime-api",
+                "discover/category/manga",
+                "discover/category/manhwa",
+                "discover/category/manhwa-18",
+                "discover/category/light-novel",
+                "more",
+            ),
+            TeAmoDestinations.bottomDestinations,
+        )
+        assertEquals(9, TeAmoDestinations.bottomDestinations.size)
     }
 
     @Test

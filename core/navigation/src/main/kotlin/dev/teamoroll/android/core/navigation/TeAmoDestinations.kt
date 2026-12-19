@@ -81,7 +81,17 @@ object TeAmoDestinations {
     const val ARG_URL = "url"
     const val ARG_SOURCE_ID = "sourceId"
 
-    val bottomDestinations: List<String> = listOf(HOME, DISCOVER, LIBRARY, DOWNLOADS, MORE)
+    val bottomDestinations: List<String> = listOf(HOME) +
+        listOf(
+            CATEGORY_ANIME_WEB,
+            CATEGORY_ANIME_SCRAPER,
+            CATEGORY_ANIME_API,
+            CATEGORY_MANGA,
+            CATEGORY_MANHWA,
+            CATEGORY_MANHWA_18,
+            CATEGORY_LIGHT_NOVEL,
+        ).map { categoryRoute(it) } +
+        listOf(MORE)
 
     val moreMenuDestinations: List<Pair<String, String>> = listOf(
         MODULES to "Modules",

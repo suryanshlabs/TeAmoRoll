@@ -42,11 +42,21 @@ data class LoadedExtension(
 class ExtensionRuntime @Inject constructor(
     @ApplicationContext private val context: Context,
 ) {
+    private val apkStore = ExtensionApkStore(context)
     private val loaded = ConcurrentHashMap<String, LoadedExtension>()
 
-    fun extensionDir(): File = File(context.filesDir, "extensions").apply { mkdirs() }
+    fun extensionDir(): File = apkStore.extensionDir()
 
-    fun apkFile(packageName: String): File = File(extensionDir(), "$packageName.apk")
+    fun apkFile(packageName: String): File = apkStore.apkFile(packageName)
+
+    fun dexCacheDir(): File = apkStore.dexCacheDir()
+
+    /** Write not-yet-read-only bytes into the extension folder, then lock file and folder. */
+    fun installApk(packageName: String, bytes: ByteArray): File = apkStore.install(packageName, bytes)
+
+    fun deleteApk(packageName: String) = apkStore.delete(packageName)
+
+    fun lockExtensionDir() = apkStore.lockDir()
 
     fun loadedPackages(): List<LoadedExtension> = loaded.values.toList()
 
@@ -114,6 +124,8 @@ class ExtensionRuntime @Inject constructor(
             @Suppress("DEPRECATION")
             info.versionCode.toLong()
         }
+        // Android refuses to load a writable dex file. Make sure the APK is read-only.
+        if (file.canWrite()) file.setReadOnly()
         val signers = signerHashes(file)
         val trustOk = trustedSignerHashes.isEmpty() ||
             trustedSignerHashes.map { it.trim().lowercase() }.any { it in signers }
@@ -147,7 +159,7 @@ class ExtensionRuntime @Inject constructor(
             return@runCatching ext
         }
 
-        val loader = ChildFirstPathClassLoader(file.absolutePath, javaClass.classLoader)
+        val loader = ChildFirstPathClassLoader(file.absolutePath, javaClass.classLoader, dexCacheDir())
         val sources = runCatching {
             val clazz = loader.loadClass(className)
             val factory = clazz.getDeclaredConstructor().newInstance()

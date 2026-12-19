@@ -4,5 +4,6 @@ dependencies {
     implementation(project(":domain:storage"))
     implementation(project(":core:diagnostics"))
     implementation(project(":core:network"))
+    implementation(project(":core:database"))
     implementation(libs.androidx.lifecycle.runtime.compose)
 }
